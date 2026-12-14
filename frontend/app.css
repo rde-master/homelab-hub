@@ -19,7 +19,7 @@
   logs: false;
   include: properties, rootcolor, rootscrollgutter, rootscrolllock, scrollbar, svg,
     alert, badge, button, divider, drawer, input, label, link, loading, menu, modal,
-    select, status, tab, table, textarea, toggle, tooltip, radio, checkbox, radius, fileinput;
+    select, status, tab, table, textarea, toggle, tooltip, radio, checkbox, radius, fileinput, join;
 }
 
 @plugin "./daisyui-theme.mjs" {

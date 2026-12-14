@@ -21,6 +21,15 @@ POPUP_RELEASES = 3
 
 # Punkt: (Symbol, Titel, Text, Pfad im Hub oder None)
 RELEASES: list[dict] = [
+    {"version": "0.52.0", "date": "2026-12-14", "title": "Handlungsbedarf als Kacheln", "items": [
+        ("layout-grid", "Kacheln mit Ein-Klick-Lösung",
+         "Jeder offene Punkt steht als Kachel mit allen nötigen Angaben und einem Knopf, der ihn direkt löst — "
+         "Updates einspielen, Container aktualisieren, Gerät bestätigen, Lauf neu starten, Snapshot anlegen.", "/attention"),
+        ("pencil", "Direkt in die Bearbeiten-Ansicht",
+         "Der Stift auf jeder Kachel (und in jeder Zeile der Liste) öffnet den betroffenen Eintrag oder Job.", "/attention"),
+        ("list", "Liste umschaltbar",
+         "Die kompakte Liste gibt es weiter — oben rechts umschalten, die Wahl bleibt gespeichert.", "/attention?ansicht=liste"),
+    ]},
     {"version": "0.51.0", "date": "2026-12-12", "title": "Eigenes Logo", "items": [
         ("sparkles", "Logo, Favicon und App-Icon",
          "Homelab Hub hat ein eigenes Logo — im Browser-Tab, in Lesezeichen, als Symbol auf dem Startbildschirm "

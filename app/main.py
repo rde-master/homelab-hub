@@ -222,15 +222,25 @@ def search_index(request: Request) -> JSONResponse:
 
 @app.get("/attention")
 def attention_page(request: Request) -> HTMLResponse:
-    """Handlungsbedarf: alles Offene an einer Stelle (app/attention.py)."""
+    """Handlungsbedarf: alles Offene an einer Stelle (app/attention.py).
+
+    Ansicht: Kacheln (Vorgabe) oder Liste — `?ansicht=liste|kacheln` wählt um, ein
+    Cookie merkt sich die Wahl."""
     require_user(request)
     data, _, kuma_errors = _overview_data()
     items = attention.collect(data)
     attention.reset()   # die Seitenleiste zählt gleich mit dem frischen Stand
     groups = [{"id": gid, "label": label, "icon": ic, "items": [i for i in items if i["group"] == gid]}
               for gid, label, ic in attention.GROUPS]
-    return render(request, "attention.html", groups=groups, total=len(items), kuma_errors=kuma_errors,
-                  errors=sum(1 for i in items if i["state"] == "error"))
+    wanted = request.query_params.get("ansicht")
+    view = wanted if wanted in ("kacheln", "liste") else request.cookies.get("attention_view")
+    view = view if view in ("kacheln", "liste") else "kacheln"
+    resp = render(request, "attention.html", groups=groups, total=len(items), kuma_errors=kuma_errors,
+                  errors=sum(1 for i in items if i["state"] == "error"), view=view,
+                  msg=request.query_params.get("msg"), error=request.query_params.get("error"))
+    if wanted in ("kacheln", "liste"):
+        resp.set_cookie("attention_view", wanted, max_age=365 * 86400, samesite="lax", httponly=True, path=u("/") or "/")
+    return resp
 
 
 def _load_updates_if_missing(status: dict) -> None:
@@ -417,13 +427,14 @@ async def entry_update_containers(request: Request, entry_id: int) -> RedirectRe
         target = (container["connection_id"], container["environment_id"]) if container else None
     chosen = [c for c in pending if c.get("id") and (not wanted or c["id"] in wanted)]
     if not target or not chosen:
-        return _entry_back(entry_id, tab, error="Dafür meldet Dockhand kein Image-Update (Stand ggf. erst aktualisieren).")
+        return _entry_back(entry_id, tab, error="Dafür meldet Dockhand kein Image-Update (Stand ggf. erst aktualisieren).", form=form)
     names = [c["name"] for c in chosen]
     if not update_status.start_container_update(target[0], target[1], [c["id"] for c in chosen], names, actor=user["username"]):
-        return _entry_back(entry_id, tab, error="Für diese Docker-Umgebung läuft bereits eine Aktualisierung.")
+        return _entry_back(entry_id, tab, error="Für diese Docker-Umgebung läuft bereits eine Aktualisierung.", form=form)
     audit.log("dockhand", "container_aktualisierung_gestartet", actor=user["username"], name=entry["name"], container=names)
     return _entry_back(entry_id, tab, msg="Aktualisierung gestartet: " + ", ".join(names)
-                       + ". Dockhand zieht die Images und legt die Container neu an — das kann einige Minuten dauern.")
+                       + ". Dockhand zieht die Images und legt die Container neu an — das kann einige Minuten dauern.",
+                       form=form)
 
 
 @app.post("/entries/{entry_id}/updates/packages")
@@ -1164,9 +1175,14 @@ def _entry_tab_from(form) -> str:
     return tab if ENTRY_TAB_RE.fullmatch(tab) else ""
 
 
-def _entry_back(entry_id: int, tab: str, msg: Optional[str] = None, error: Optional[str] = None) -> RedirectResponse:
-    """Zurück zur Bearbeiten-Maske, auf den Reiter `tab`."""
+def _entry_back(entry_id: int, tab: str, msg: Optional[str] = None, error: Optional[str] = None,
+                form=None) -> RedirectResponse:
+    """Zurück zur Bearbeiten-Maske, auf den Reiter `tab` — oder, mit `next=attention`
+    im Formular (Kachel im Handlungsbedarf), zurück zum Handlungsbedarf."""
     query = urlencode({k: v for k, v in (("msg", msg), ("error", error)) if v})
+    if form is not None and form.get("next") == "attention":
+        attention.reset()
+        return redirect("/attention" + (f"?{query}" if query else ""))
     return redirect(f"/entries/{entry_id}" + (f"?{query}" if query else "") + (f"#{tab}" if tab else ""))
 
 
@@ -1812,10 +1828,10 @@ async def entry_proxmox_snapshot(request: Request, entry_id: int) -> RedirectRes
         result = proxmox_actions.snapshot(entry, str(form.get("name") or "").strip() or None,
                                           str(form.get("description") or "").strip())
     except proxmox_actions.ActionError as exc:
-        return _entry_back(entry_id, "proxmox", error=str(exc))
+        return _entry_back(entry_id, "proxmox", error=str(exc), form=form)
     audit.log("sources", "snapshot_angelegt", actor=user["username"], maschine=entry["name"], gast=result["label"],
               snapshot=result["name"])
-    return _entry_back(entry_id, "proxmox", msg=result["text"])
+    return _entry_back(entry_id, "proxmox", msg=result["text"], form=form)
 
 
 # --- Maschine aufwecken (Wake-on-LAN, app/wol.py) ----------------------------------
@@ -1832,7 +1848,7 @@ async def entry_wake(request: Request, entry_id: int) -> RedirectResponse:
     def back(msg: Optional[str] = None, error: Optional[str] = None) -> RedirectResponse:
         if form.get("next") == "home":
             return redirect("/?" + urlencode({k: v for k, v in (("msg", msg), ("error", error)) if v}) + f"#m=m{entry_id}")
-        return _entry_back(entry_id, "", msg=msg, error=error)
+        return _entry_back(entry_id, "", msg=msg, error=error, form=form)
 
     try:
         result = wol.wake(entry)
@@ -1934,10 +1950,10 @@ async def entry_github_installed(request: Request, entry_id: int) -> RedirectRes
     form = await request.form()
     version = github.set_installed(entry, form.get("version"))
     if not version:
-        return _entry_back(entry_id, "github", error="Noch keine Version bekannt — erst prüfen oder eine Version eintragen.")
+        return _entry_back(entry_id, "github", error="Noch keine Version bekannt — erst prüfen oder eine Version eintragen.", form=form)
     audit.log("github", "version_bestaetigt", actor=user["username"], name=entry["name"],
               repository=github.entry_repo(entry), installiert=version)
-    return _entry_back(entry_id, "github", msg=f"{version} als installiert vermerkt")
+    return _entry_back(entry_id, "github", msg=f"{version} als installiert vermerkt", form=form)
 
 
 # --- Ziele ---------------------------------------------------------------

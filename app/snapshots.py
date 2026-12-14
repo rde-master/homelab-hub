@@ -289,9 +289,13 @@ def problems(now: Optional[float] = None) -> list[dict]:
         if g["state"] not in ("error", "warn"):
             continue
         name = g["name"] or f"VM {g['vmid']}"
+        last = datetime.fromtimestamp(g["last"]).strftime("%d.%m.%Y %H:%M") if g.get("last") else "noch keiner"
         out.append({"id": f"snapshot|{g['source']['id']}|{g['vmid']}", "kind": "snapshot", "state": g["state"],
                     "name": name, "what": "Snapshot", "reason": g["reason"],
-                    "path": f"/entries/{g['entry']['id']}#proxmox" if g.get("entry") else "/snapshots"})
+                    "path": f"/entries/{g['entry']['id']}#proxmox" if g.get("entry") else "/snapshots",
+                    # für die Kachel im Handlungsbedarf
+                    "entry_id": g["entry"]["id"] if g.get("entry") else None, "vmid": g["vmid"], "last": last,
+                    "rhythm": g.get("expected_text") or g.get("rhythm_text")})
     return out
 
 

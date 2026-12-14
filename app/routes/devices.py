@@ -17,9 +17,9 @@ from app.web import redirect, render, require_user
 router = APIRouter()
 
 
-def _back(msg: str = "", error: str = "") -> RedirectResponse:
+def _back(msg: str = "", error: str = "", page: str = "/devices") -> RedirectResponse:
     params = {k: v for k, v in (("msg", msg), ("error", error)) if v}
-    return redirect("/devices" + (f"?{urlencode(params)}" if params else ""))
+    return redirect(page + (f"?{urlencode(params)}" if params else ""))
 
 
 @router.get("/devices")
@@ -42,7 +42,8 @@ async def devices_ack(request: Request) -> RedirectResponse:
         audit.log("system", "geraete_bekannt", actor=user["username"], geraete=names[:40], anzahl=count)
         attention.reset()
     return _back(msg=f"{count} Gerät{'e' if count != 1 else ''} als bekannt vermerkt" if count else "",
-                 error="" if count else "Kein neues Gerät ausgewählt.")
+                 error="" if count else "Kein neues Gerät ausgewählt.",
+                 page="/attention" if form.get("next") == "attention" else "/devices")
 
 
 @router.post("/devices/{device_id}/forget")

@@ -154,6 +154,17 @@ einem Klick zur Stelle, an der es sich beheben lässt:
 Nichts davon fragt ein fremdes System ab — die Seite liest den Stand, den
 der Hub ohnehin hat ([app/attention.py](app/attention.py)).
 
+Standard ist die **Kachelansicht**: je Punkt eine Kachel mit Zustand, Grund und
+den Angaben, die man zum Entscheiden braucht (Adresse, Pakete, Container, Ziel,
+Zeitpunkt …), dazu ein Knopf, der das Problem mit einem Klick löst, wo der Hub
+das kann — Updates einspielen (mit den Zugangsdaten aus den Einstellungen),
+Container aktualisieren, Gerät als bekannt vermerken, Backup- oder Ansible-Lauf
+neu starten, Snapshot anlegen, Maschine aufwecken, GitHub-Version als
+installiert vermerken. Der Stift oben rechts öffnet die Bearbeiten-Ansicht des
+Betroffenen (Eintrag, Backup-Job, Dockhand-Konfiguration). Schnelle Aktionen
+führen zurück zum Handlungsbedarf, Läufe auf ihr Protokoll. Oben rechts lässt
+sich auf die kompakte **Liste** umschalten; die Wahl merkt sich der Browser.
+
 ### Kacheln und Tabellen
 
 Wo es nur wenige, gleichartige Dinge mit eigenen Aktionen gibt, stehen

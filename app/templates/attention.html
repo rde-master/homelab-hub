@@ -1,9 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Handlungsbedarf — Homelab Hub{% endblock %}
 {% block content %}
-{% call ui.header('Handlungsbedarf', 'Alles, was gerade Aufmerksamkeit braucht — aus Erreichbarkeit, Backup, Updates, Abläufen und Einrichtung. Jede Zeile führt zur Stelle, an der es sich beheben lässt.') %}
+{% call ui.header('Handlungsbedarf', 'Alles, was gerade Aufmerksamkeit braucht — aus Erreichbarkeit, Backup, Updates, Abläufen und Einrichtung. Jede Kachel löst ihr Problem mit einem Klick oder führt zur Stelle, an der es sich beheben lässt.') %}
+  <div class="join" role="group" aria-label="Ansicht">
+    <a href="{{ u('/attention?ansicht=kacheln') }}" class="btn btn-sm join-item {{ 'btn-active btn-soft btn-primary' if view == 'kacheln' }}"
+       aria-pressed="{{ 'true' if view == 'kacheln' else 'false' }}" title="Als Kacheln mit allen Angaben und Aktionen">{{ icon('layout-grid') }}Kacheln</a>
+    <a href="{{ u('/attention?ansicht=liste') }}" class="btn btn-sm join-item {{ 'btn-active btn-soft btn-primary' if view == 'liste' }}"
+       aria-pressed="{{ 'true' if view == 'liste' else 'false' }}" title="Als kompakte Liste">{{ icon('list') }}Liste</a>
+  </div>
   <a href="{{ u('/') }}" class="btn btn-sm">{{ icon('layout-dashboard') }}Übersicht</a>
 {% endcall %}
+{{ ui.flash(msg, error) }}
 {% for e in kuma_errors %}{% call ui.alert('warning', 'Uptime-Kuma-Status nicht abrufbar') %}{{ e }}{% endcall %}{% endfor %}
 
 {% call ui.kpis() %}
@@ -19,6 +26,57 @@
 {% call ui.tile_empty('Kein Handlungsbedarf — nichts offline, keine Updates offen, alle Abläufe in Ordnung.', 'circle-check') %}{% endcall %}
 {% endif %}
 
+{% if view == 'kacheln' %}
+{% for g in groups if g['items'] %}
+<section class="mb-8 scroll-mt-20" id="{{ g.id }}">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">
+    {{ icon(g.icon, 'size-4 text-base-content/60') }}{{ g.label }}
+    <span class="badge badge-ghost badge-sm">{{ g['items'] | length }}</span>
+    {% if g.id == 'updates' %}<a href="{{ u('/list') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Update-Stand in der Liste</a>{% endif %}
+  </h2>
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {% for i in g['items'] %}
+    {% set bad = i.state == 'error' %}
+    <article class="panel flex flex-col overflow-hidden border-l-4 {{ 'border-l-error' if bad else 'border-l-warning' }}" data-attention-tile>
+      <div class="flex items-start gap-3 px-4 pt-4">
+        <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ 'bg-error/10 text-error' if bad else 'bg-warning/15 text-warning' }}">
+          {{ icon(g.icon, 'size-[1.1rem]') }}</span>
+        <div class="min-w-0 flex-1">
+          <h3 class="truncate text-sm font-semibold" title="{{ i.title }}">{{ i.title }}</h3>
+          {% if i.what %}<p class="truncate text-xs text-base-content/55">{{ i.what }}</p>{% endif %}
+        </div>
+        {{ ui.dot_badge('Fehler' if bad else 'Warnung', 'error' if bad else 'warning') }}
+        {% if i.edit %}<a href="{{ u(i.edit) }}" class="btn btn-square btn-ghost btn-xs -mr-1 -mt-0.5" title="Bearbeiten"
+           aria-label="{{ i.title }} bearbeiten" data-attention-edit>{{ icon('pencil', 'size-3.5') }}</a>{% endif %}
+      </div>
+      <p class="px-4 pt-3 text-sm leading-snug">{{ i.reason }}</p>
+      {% if i.facts %}
+      <dl class="mx-4 mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg bg-base-200/60 px-3 py-2 text-xs">
+        {% for k, v in i.facts %}
+        <dt class="text-base-content/55">{{ k }}</dt>
+        <dd class="truncate font-medium" title="{{ v }}">{{ v }}</dd>
+        {% endfor %}
+      </dl>
+      {% endif %}
+      <div class="mt-auto flex flex-wrap items-center gap-2 px-4 pb-4 pt-4">
+        {% if i.action %}
+        <form method="post" action="{{ u(i.action.url) }}"
+              {% if i.action.confirm %}onsubmit='return confirm({{ i.action.confirm | tojson }})'{% endif %}>
+          {% for k, v in i.action.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          <button type="submit" class="btn btn-sm btn-primary">{{ icon(i.action.icon) }}{{ i.action.label }}</button>
+        </form>
+        <a href="{{ u(i.href) }}" class="btn btn-sm btn-ghost">{{ i.href_label }}</a>
+        {% else %}
+        <a href="{{ u(i.href) }}" class="btn btn-sm btn-primary">{{ icon('chevron-right') }}{{ i.href_label }}</a>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+{% else %}
 {% for g in groups if g['items'] %}
 <div class="panel mb-5" id="{{ g.id }}">
   <div class="panel-header">
@@ -28,8 +86,8 @@
   </div>
   <ul class="divide-y divide-base-300">
     {% for i in g['items'] %}
-    <li>
-      <a href="{{ u(i.href) }}" class="flex items-center gap-3 px-5 py-2.5 hover:bg-base-200/50">
+    <li class="flex items-center hover:bg-base-200/50">
+      <a href="{{ u(i.href) }}" class="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-5 {{ 'pr-2' if i.edit else 'pr-5' }}">
         <span class="status status-{{ 'error' if i.state == 'error' else 'warning' }} shrink-0"></span>
         <span class="min-w-0 flex-1">
           <span class="block truncate text-sm font-medium">{{ i.title }}</span>
@@ -37,9 +95,11 @@
         </span>
         {{ icon('chevron-right', 'size-4 shrink-0 text-base-content/40') }}
       </a>
+      {% if i.edit %}<a href="{{ u(i.edit) }}" class="btn btn-square btn-ghost btn-sm mr-3 shrink-0" title="Bearbeiten" aria-label="{{ i.title }} bearbeiten">{{ icon('pencil') }}</a>{% endif %}
     </li>
     {% endfor %}
   </ul>
 </div>
 {% endfor %}
+{% endif %}
 {% endblock %}

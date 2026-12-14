@@ -22,7 +22,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
-from app import backup, devices, github, models, snapshots, update_status
+from app import backup, devices, github, models, settings, snapshots, update_status
 
 GROUPS = [("offline", "Nicht erreichbar", "heart-pulse"), ("backup", "Backup", "archive"),
           ("updates", "Updates", "package-check"), ("snapshots", "Snapshots", "camera"), ("devices", "Neue Geräte", "scan-search"), ("runs", "Abläufe", "activity"),
@@ -39,8 +39,32 @@ def reset() -> None:
     _cache.update(at=0.0, value=None)
 
 
-def _item(group: str, state: str, title: str, reason: str, href: str, what: str = "") -> dict:
-    return {"group": group, "state": state, "title": title, "what": what, "reason": reason, "href": href}
+def _item(group: str, state: str, title: str, reason: str, href: str, what: str = "", *,
+          facts: Optional[list] = None, action: Optional[dict] = None, edit: Optional[str] = None,
+          href_label: str = "Öffnen") -> dict:
+    """Ein offener Punkt. Für die Kachelansicht zusätzlich:
+
+    - `facts`: [(Bezeichnung, Wert), …] — was man zum Entscheiden braucht,
+    - `action`: der eine Klick, der das Problem löst (siehe `_post`), oder None,
+    - `edit`: Bearbeiten-Ansicht des Betroffenen (Eintrag, Job …), oder None,
+    - `href`/`href_label`: die Stelle mit allen Einzelheiten.
+    """
+    return {"group": group, "state": state, "title": title, "what": what, "reason": reason, "href": href,
+            "href_label": href_label, "facts": [(k, v) for k, v in (facts or []) if v not in (None, "", [])],
+            "action": action, "edit": edit}
+
+
+def _post(label: str, url: str, icon: str, confirm: str = "", back: bool = True, **fields) -> dict:
+    """Aktion als Formular-POST. `back`: danach zurück zum Handlungsbedarf (`next=attention`)
+    statt auf die Seite, die die Route sonst zeigt (z.B. das Protokoll eines Laufs)."""
+    if back:
+        fields["next"] = "attention"
+    return {"label": label, "url": url, "icon": icon, "confirm": confirm,
+            "fields": {k: str(v) for k, v in fields.items()}}
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
 
 
 def _offline_text(view: dict) -> str:
@@ -53,48 +77,86 @@ def _offline_text(view: dict) -> str:
 def collect(data: dict) -> list[dict]:
     """Alle offenen Punkte, schlimmstes zuerst je Gruppe."""
     items: list[dict] = []
+    credential = str(settings.get("setup_credential_id") or "")
     for g in data["groups"]:
         for m in g["machines"]:
             link = m["hub"] or f"/#m={m['key']}"
             if m["id"] and m["enabled"]:
+                edit = f"/entries/{m['id']}"
+                base = [("Art", m["kind_label"]), ("Adresse", m.get("address"))]
                 if m["reach"] == "error" and not m.get("affected_by"):   # Folgen stehen bei ihrer Ursache
-                    items.append(_item("offline", "error", m["name"], _offline_text(m), link, m["kind_label"]))
+                    affects = m.get("affects") or []
+                    items.append(_item(
+                        "offline", "error", m["name"], _offline_text(m), link, m["kind_label"], edit=edit,
+                        facts=base + [("Betrifft auch", _plural(len(affects), "Eintrag", "Einträge") if affects else "")],
+                        action=_post("Aufwecken", m["wake"], "power") if m.get("wake") else None))
                 bk = m.get("backup")
                 if bk and bk["state"] in ("error", "warn"):
-                    items.append(_item("backup", bk["state"], m["name"], bk["reason"] or "Backup prüfen", f"{link}#backup", m["kind_label"]))
+                    items.append(_item("backup", bk["state"], m["name"], bk["reason"] or "Backup prüfen", f"{link}#backup",
+                                       m["kind_label"], edit=edit, facts=base, href_label="Backup ansehen"))
                 pkg, docker = m.get("pkg_updates"), m.get("container_updates")
-                if pkg and pkg["count"]:
-                    text = f"{pkg['count']} Paket-Update{'s' if pkg['count'] != 1 else ''}"
-                    if pkg["security"]:
-                        text += f", davon {pkg['security']} sicherheitsrelevant"
-                    items.append(_item("updates", "warn", m["name"], text + (" · Neustart nötig" if pkg["reboot"] else ""),
-                                       f"{link}#updates", m["kind_label"]))
-                elif pkg and pkg["reboot"]:
-                    items.append(_item("updates", "warn", m["name"], "Neustart nötig", f"{link}#updates", m["kind_label"]))
+                if pkg and (pkg["count"] or pkg["reboot"]):
+                    facts = base + [("Pakete", pkg["count"] or ""), ("Sicherheitsrelevant", pkg["security"] or ""),
+                                    ("Neustart nötig", "ja" if pkg["reboot"] else ""), ("Quelle", pkg.get("system")),
+                                    ("Geprüft", pkg.get("checked"))]
+                    if pkg["count"]:
+                        text = f"{pkg['count']} Paket-Update{'s' if pkg['count'] != 1 else ''}"
+                        if pkg["security"]:
+                            text += f", davon {pkg['security']} sicherheitsrelevant"
+                        text += " · Neustart nötig" if pkg["reboot"] else ""
+                        action = _post("Updates einspielen", f"/entries/{m['id']}/updates/packages", "download",
+                                       f"Paket-Updates auf {m['name']} jetzt einspielen?", back=False,
+                                       credential_id=credential) if credential.isdigit() else None
+                    else:
+                        text, action = "Neustart nötig", None
+                    items.append(_item("updates", "warn", m["name"], text, f"{link}#updates", m["kind_label"], edit=edit,
+                                       facts=facts, action=action, href_label="Updates ansehen"))
                 if docker and docker["count"]:
                     names = ", ".join(c["name"] for c in docker["containers"])
-                    items.append(_item("updates", "warn", m["name"],
-                                       f"{docker['count']} Container-Update{'s' if docker['count'] != 1 else ''}: {names}",
-                                       f"{link}#updates", m["kind_label"]))
+                    items.append(_item(
+                        "updates", "warn", m["name"], f"{docker['count']} Container-Update{'s' if docker['count'] != 1 else ''}: {names}",
+                        f"{link}#updates", m["kind_label"], edit=edit, href_label="Updates ansehen",
+                        facts=base + [("Docker-Umgebung", docker.get("environment")), ("Container", names)],
+                        action=_post("Container aktualisieren", f"/entries/{m['id']}/updates/containers", "refresh-cw",
+                                     f"Container auf {m['name']} mit dem neuesten Image neu anlegen ({names})?")))
             for s in m["services"]:
                 if not s["enabled"]:
                     continue
+                edit = f"/entries/{s['id']}"
+                target = f"{s['address']}:{s['port']}" if s.get("address") and s.get("port") else s.get("address")
+                base = [("Art", "Dienst"), ("Ziel", target), ("Maschine", m.get("name") if m.get("id") else "")]
                 if s["reach"] == "error" and not s.get("affected_by"):
-                    items.append(_item("offline", "error", s["name"], _offline_text(s), f"/entries/{s['id']}", "Dienst"))
+                    items.append(_item("offline", "error", s["name"], _offline_text(s), edit, "Dienst", edit=edit, facts=base,
+                                       href_label="Dienst ansehen"))
                 release = s.get("github") or {}
                 if s.get("image_update", s["has_update"] and not release.get("has_update")):
                     image = (s.get("container") or {}).get("image")
-                    items.append(_item("updates", "warn", s["name"], "neues Image verfügbar" + (f": {image}" if image else ""),
-                                       f"/entries/{s['id']}#dockhand", "Dienst"))
+                    items.append(_item(
+                        "updates", "warn", s["name"], "neues Image verfügbar" + (f": {image}" if image else ""),
+                        f"/entries/{s['id']}#dockhand", "Dienst", edit=edit, facts=base + [("Image", image)],
+                        href_label="Container ansehen",
+                        action=_post("Container aktualisieren", f"/entries/{s['id']}/updates/containers", "refresh-cw",
+                                     f"Container von {s['name']} mit dem neuesten Image neu anlegen?")))
                 if release.get("has_update"):
-                    items.append(_item("updates", "warn", s["name"],
-                                       f"neue Version {release['latest']} auf GitHub (installiert {release['installed']})",
-                                       f"/entries/{s['id']}#github", "Dienst"))
+                    items.append(_item(
+                        "updates", "warn", s["name"], f"neue Version {release['latest']} auf GitHub (installiert {release['installed']})",
+                        f"/entries/{s['id']}#github", "Dienst", edit=edit, href_label="GitHub ansehen",
+                        facts=base + [("Installiert", release.get("installed")), ("Neueste", release.get("latest")),
+                                      ("Repository", release.get("repo"))],
+                        action=_post("Als installiert vermerken", f"/entries/{s['id']}/github/installed", "check",
+                                     f"Version {release['latest']} von {s['name']} ist installiert?")))
 
     # --- Snapshots (app/snapshots.py) ---
     try:
         for p in snapshots.problems():
-            items.append(_item("snapshots", p["state"], p["name"], p["reason"], p["path"], "Snapshot"))
+            entry_id = p.get("entry_id")
+            items.append(_item(
+                "snapshots", p["state"], p["name"], p["reason"], p["path"], "Snapshot",
+                edit=f"/entries/{entry_id}" if entry_id else None, href_label="Snapshots ansehen",
+                facts=[("Gast", f"VM {p['vmid']}" if p.get("vmid") else ""), ("Letzter Snapshot", p.get("last")),
+                       ("Rhythmus", p.get("rhythm"))],
+                action=_post("Snapshot anlegen", f"/entries/{entry_id}/proxmox/snapshot", "camera",
+                             f"Jetzt einen Snapshot von {p['name']} anlegen?") if entry_id else None))
     except Exception:  # noqa: BLE001 - ein kaputter Snapshot-Stand darf die Liste nicht verhindern
         pass
 
@@ -103,9 +165,21 @@ def collect(data: dict) -> list[dict]:
         from app import backup_runs
         for run in backup_runs.recent_failures():
             word = "fehlgeschlagen" if run["status"] == "failed" else "mit Fehlern beendet"
-            items.append(_item("backup", "error" if run["status"] == "failed" else "warn", run["label"],
-                               f"letzter Lauf {word}" + (f": {run['error'][:160]}" if run.get("error") else ""),
-                               f"/backup/runs/{run['id']}", backup_runs.KIND_LABELS.get(run["kind"], "Sicherung")))
+            action = edit = None
+            if run["kind"] == "file" and run.get("job_id"):
+                action = _post("Erneut starten", f"/backup/files/jobs/{run['job_id']}/run", "play", back=False)
+                edit = f"/backup/files/jobs/{run['job_id']}/edit"
+            elif run["kind"] == "dockhand_backup" and run.get("connection_id") and str(run.get("ref") or "").isdigit():
+                action = _post("Erneut starten", f"/backup/dockhand/{run['connection_id']}/configs/{run['ref']}/run",
+                               "play", back=False)
+                edit = f"/backup/dockhand/{run['connection_id']}/configs/{run['ref']}/edit"
+            items.append(_item(
+                "backup", "error" if run["status"] == "failed" else "warn", run["label"],
+                f"letzter Lauf {word}" + (f": {run['error'][:160]}" if run.get("error") else ""),
+                f"/backup/runs/{run['id']}", backup_runs.KIND_LABELS.get(run["kind"], "Sicherung"),
+                facts=[("Ziel", run.get("target")), ("Beendet", (run.get("finished_at") or "")[:16].replace("T", " ")),
+                       ("Ausgelöst", {"schedule": "Zeitplan", "manual": "von Hand"}.get(run.get("trigger"), run.get("trigger")))],
+                action=action, edit=edit, href_label="Log ansehen"))
     except Exception:  # noqa: BLE001 - ein kaputter Lauf-Stand darf die Liste nicht verhindern
         pass
 
@@ -113,7 +187,12 @@ def collect(data: dict) -> list[dict]:
     fresh = models.list_net_devices("new")
     for d in fresh[:MAX_DEVICES]:
         facts = [d["ip"], d["mac"], devices.KIND_LABELS.get(d["kind"], "")]
-        items.append(_item("devices", "warn", d["name"] or d["mac"], " · ".join(f for f in facts if f), "/devices", "Neu im Netz"))
+        items.append(_item(
+            "devices", "warn", d["name"] or d["mac"], " · ".join(f for f in facts if f), "/devices", "Neu im Netz",
+            href_label="Geräte ansehen",
+            facts=[("IP", d["ip"]), ("MAC", d["mac"]), ("Art", devices.KIND_LABELS.get(d["kind"], "")),
+                   ("Zuerst gesehen", (d.get("first_seen") or "")[:16].replace("T", " "))],
+            action=_post("Kenne ich", "/devices/ack", "check", id=d["id"])))
     if len(fresh) > MAX_DEVICES:
         items.append(_item("devices", "warn", f"und {len(fresh) - MAX_DEVICES} weitere neue Geräte", "alle auf der Seite „Geräte im Netz“",
                            "/devices", "Neu im Netz"))
@@ -123,11 +202,18 @@ def collect(data: dict) -> list[dict]:
     if runs and runs[0]["status"] in ("aborted", "partial", "failed"):
         word = {"aborted": "abgebrochen", "partial": "mit Fehlern beendet", "failed": "fehlgeschlagen"}[runs[0]["status"]]
         items.append(_item("runs", "error" if runs[0]["status"] != "partial" else "warn", "Letzter Abgleich",
-                           word, f"/runs/{runs[0]['id']}", "DNS & Proxy"))
+                           word, f"/runs/{runs[0]['id']}", "DNS & Proxy", href_label="Lauf ansehen",
+                           facts=[("Gestartet", (runs[0].get("started_at") or "")[:16].replace("T", " "))],
+                           action=_post("Erneut abgleichen", "/sync", "refresh-cw",
+                                        "Alle Einträge jetzt in die Ziele schreiben?", back=False)))
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     for run in models.list_ansible_runs(limit=30):
         if run["status"] == "failed" and (run["finished_at"] or run["created_at"] or "") >= since:
-            items.append(_item("runs", "error", run["playbook"], "Ansible-Lauf fehlgeschlagen", f"/ansible/runs/{run['id']}", "Ansible"))
+            items.append(_item("runs", "error", run["playbook"], "Ansible-Lauf fehlgeschlagen", f"/ansible/runs/{run['id']}", "Ansible",
+                               href_label="Protokoll ansehen",
+                               facts=[("Beendet", (run.get("finished_at") or run.get("created_at") or "")[:16].replace("T", " "))],
+                               action=_post("Erneut ausführen", f"/ansible/runs/{run['id']}/rerun", "rotate-ccw",
+                                            f"{run['playbook']} erneut ausführen?", back=False)))
 
     # --- Einrichtung ---
     entries = models.list_entries()
@@ -139,7 +225,7 @@ def collect(data: dict) -> list[dict]:
         names = [x["name"] for x in status["unassigned_systems"] + status["unassigned_environments"]]
         items.append(_item("setup", "warn", f"{free} Quelle{'n' if free != 1 else ''} mit Updates ohne Maschine",
                            ", ".join(map(str, names[:6])) + (f" + {len(names) - 6}" if len(names) > 6 else ""),
-                           "/updates/assign", "Zuordnung"))
+                           "/updates/assign", "Zuordnung", href_label="Zuordnen"))
     if status["loaded"]:
         for e in entries:
             opts = update_status._entry_options(e)
@@ -147,16 +233,18 @@ def collect(data: dict) -> list[dict]:
                     update_status._envs(opts.get("dockhand_connection_id")) is not None and \
                     update_status.service_container(e) is None:
                 items.append(_item("setup", "warn", e["name"], "verknüpfter Docker-Container nicht mehr auffindbar — neu verknüpfen",
-                                   f"/entries/{e['id']}#dockhand", "Dienst"))
+                                   f"/entries/{e['id']}#dockhand", "Dienst", edit=f"/entries/{e['id']}", href_label="Neu verknüpfen"))
     for e in entries:
         release = github.state(e)
         if release and release["status"] == "missing":
             items.append(_item("setup", "warn", e["name"], f"GitHub-Repository {release['repo']} nicht gefunden — neu hinterlegen",
-                               f"/entries/{e['id']}#github", "Dienst"))
+                               f"/entries/{e['id']}#github", "Dienst", edit=f"/entries/{e['id']}", href_label="Neu hinterlegen",
+                               facts=[("Repository", release["repo"])]))
     if models.list_sources(kind="proxmox", enabled_only=True):
         try:
             for hint in backup.overview().get("hints") or []:
-                items.append(_item("setup", "warn", hint["title"], "Befehle zum Beheben stehen auf der Backup-Seite", "/backup#rechte", "Backup"))
+                items.append(_item("setup", "warn", hint["title"], "Befehle zum Beheben stehen auf der Backup-Seite", "/backup#rechte", "Backup",
+                                   href_label="Befehle ansehen"))
         except Exception:  # noqa: BLE001 - ein kaputter Backup-Stand darf die Liste nicht verhindern
             pass
     order = {g[0]: i for i, g in enumerate(GROUPS)}
