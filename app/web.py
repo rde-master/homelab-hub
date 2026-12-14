@@ -159,6 +159,7 @@ def asset(path: str) -> str:
 
 
 templates.env.globals["asset"] = asset
+templates.env.globals["secret_key_mismatch"] = settings.secret_key_mismatch
 templates.env.globals["app_version"] = version.VERSION
 templates.env.globals["app_build"] = version.BUILD
 # Icon- und UI-Makros global, damit nicht jedes Template sie selbst

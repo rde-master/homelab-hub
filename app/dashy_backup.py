@@ -78,7 +78,7 @@ def _pack(files: dict[str, dict]) -> str:
 
 
 def files_of(backup: dict) -> dict[str, dict]:
-    return json.loads(settings.decrypt_secret(backup["files"]))
+    return json.loads(settings.decrypt_for(backup["files"], BackupError, "Dashy-Sicherung") or "{}")
 
 
 def validate(files: Any) -> dict[str, dict]:

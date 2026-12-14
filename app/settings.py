@@ -9,6 +9,7 @@ import base64
 import hashlib
 import os
 from functools import lru_cache
+from typing import Optional
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -169,8 +170,64 @@ def encrypt_secret(plain: str) -> str:
     return _fernet().encrypt(plain.encode("utf-8")).decode("ascii")
 
 
+UNREADABLE = ("gespeicherte Zugangsdaten lassen sich nicht entschlüsseln — SECRET_KEY geändert? "
+              "Den bisherigen SECRET_KEY wieder setzen oder die Zugangsdaten neu eintragen.")
+
+
 def decrypt_secret(cipher: str) -> str:
     try:
         return _fernet().decrypt(cipher.encode("ascii")).decode("utf-8")
     except InvalidToken as exc:
         raise ValueError("Zugangsdaten lassen sich nicht entschlüsseln (SECRET_KEY geändert?)") from exc
+
+
+# Tabellen mit verschlüsselten Geheimnissen — zum Prüfen, ob SECRET_KEY noch passt
+_SECRET_COLUMNS = [("sources", "secret"), ("targets", "secret"), ("dockhand_connections", "secret"),
+                   ("uptimekuma_connections", "secret"), ("termix_connections", "secret"), ("dashboards", "secret"),
+                   ("dashy_connections", "secret"), ("ansible_credentials", "secret"), ("backup_shares", "secret")]
+_key_check: dict[tuple, bool] = {}
+
+
+def secret_key_mismatch() -> bool:
+    """Wahr, wenn gespeicherte Zugangsdaten mit dem jetzigen SECRET_KEY nicht lesbar sind
+    (z.B. neue .env beim Umzug). Geprüft wird das erste gespeicherte Geheimnis; das
+    Ergebnis gilt bis zum Neustart (der Schlüssel ändert sich nur mit ihm)."""
+    key = (models.db_path(), hashlib.sha256((os.environ.get("SECRET_KEY") or "").encode()).hexdigest())
+    if key not in _key_check:
+        sample = None
+        try:
+            with models.connect() as conn:
+                for table, column in _SECRET_COLUMNS:
+                    row = conn.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL AND {column} != '' "
+                                       "LIMIT 1").fetchone()
+                    if row:
+                        sample = row[0]
+                        break
+        except Exception:  # noqa: BLE001 - die Prüfung darf keine Seite verhindern
+            sample = None
+        try:
+            mismatch = bool(sample) and not _decrypts(sample)
+        except RuntimeError:   # SECRET_KEY gar nicht gesetzt
+            mismatch = True
+        _key_check[key] = mismatch
+    return _key_check[key]
+
+
+def _decrypts(cipher: str) -> bool:
+    try:
+        decrypt_secret(cipher)
+        return True
+    except ValueError:
+        return False
+
+
+def decrypt_for(cipher: Optional[str], error: type[Exception], label: str = "") -> str:
+    """Wie `decrypt_secret`, aber ein nicht lesbares Geheimnis wird zum Fehler der
+    Integration (`error`, z.B. DockhandError) — den fangen und zeigen deren Seiten
+    ohnehin an, statt mit einem Fehler 500 abzubrechen. Leer bleibt leer."""
+    if not cipher:
+        return ""
+    try:
+        return decrypt_secret(cipher)
+    except ValueError as exc:
+        raise error(f"{label}: {UNREADABLE}" if label else UNREADABLE[0].upper() + UNREADABLE[1:]) from exc

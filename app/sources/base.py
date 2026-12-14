@@ -50,7 +50,7 @@ class SourceAdapter(ABC):
     @property
     def secret(self) -> str:
         from app import settings
-        return settings.decrypt_secret(self._secret_encrypted)
+        return settings.decrypt_for(self._secret_encrypted, SourceError, self.label)
 
     @abstractmethod
     def test_connection(self) -> tuple[bool, str]:

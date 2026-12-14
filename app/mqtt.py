@@ -110,7 +110,7 @@ def build_publisher() -> Publisher:
     except ValueError:
         port = 1883
     return Publisher(settings.get("mqtt_host").strip(), port, settings.get("mqtt_username").strip(),
-                     settings.decrypt_secret(password) if password else "", settings.get_bool("mqtt_tls"))
+                     settings.decrypt_for(password, MqttError, "MQTT"), settings.get_bool("mqtt_tls"))
 
 
 def check() -> str:

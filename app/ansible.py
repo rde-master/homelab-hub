@@ -89,7 +89,7 @@ def _git_env(repo: dict) -> dict:
     if not repo["verify_tls"]:
         env["GIT_SSL_NO_VERIFY"] = "1"
     if repo.get("secret"):
-        token = settings.decrypt_secret(repo["secret"])
+        token = settings.decrypt_for(repo["secret"], AnsibleError, repo.get("label") or "Playbook-Quelle")
         basic = base64.b64encode(f"oauth2:{token}".encode()).decode()
         env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.extraHeader",
                    GIT_CONFIG_VALUE_0=f"Authorization: Basic {basic}")
@@ -148,13 +148,13 @@ def sync_repo(repo: dict) -> str:
     target = repo_dir(repo["id"])
     redact = []
     if repo.get("secret"):
-        redact = [settings.decrypt_secret(repo["secret"])]
+        redact = [settings.decrypt_for(repo["secret"], AnsibleError, repo.get("label") or "Playbook-Quelle")]
     with _lock_for(repo["id"]):
         return _sync_locked(repo, target, _git_env(repo), redact)
 
 
 def _redact(repo: dict) -> list[str]:
-    return [settings.decrypt_secret(repo["secret"])] if repo.get("secret") else []
+    return [settings.decrypt_for(repo["secret"], AnsibleError, repo.get("label") or "Playbook-Quelle")] if repo.get("secret") else []
 
 
 def _sync_locked(repo: dict, target: Path, env: dict, redact: list[str]) -> str:

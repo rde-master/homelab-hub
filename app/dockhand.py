@@ -83,7 +83,7 @@ class DockhandClient:
     @property
     def _token(self) -> str:
         from app import settings
-        return settings.decrypt_secret(self._secret_encrypted)
+        return settings.decrypt_for(self._secret_encrypted, DockhandError, self.label)
 
     def close(self) -> None:
         self._client.close()

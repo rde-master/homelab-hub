@@ -76,7 +76,7 @@ class TermixClient:
     @property
     def _api_key(self) -> str:
         from app import settings
-        return settings.decrypt_secret(self._secret_encrypted)
+        return settings.decrypt_for(self._secret_encrypted, TermixError, self.label)
 
     def close(self) -> None:
         self._client.close()

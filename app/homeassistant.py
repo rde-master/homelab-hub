@@ -150,7 +150,7 @@ def enabled() -> bool:
 def build_client() -> HomeAssistantClient:
     if not configured():
         raise HomeAssistantError("Home Assistant ist nicht eingerichtet (Adresse und Token fehlen)")
-    return HomeAssistantClient(settings.get("ha_url").strip(), settings.decrypt_secret(settings.get("ha_token")),
+    return HomeAssistantClient(settings.get("ha_url").strip(), settings.decrypt_for(settings.get("ha_token"), HomeAssistantError, "Home Assistant"),
                                settings.get_bool("ha_verify_tls"))
 
 

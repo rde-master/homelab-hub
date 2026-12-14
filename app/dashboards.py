@@ -92,12 +92,12 @@ class LinuxUpdateDashboard:
     @property
     def _secret(self) -> str:
         from app import settings
-        return settings.decrypt_secret(self._secret_encrypted) if self._secret_encrypted else ""
+        return settings.decrypt_for(self._secret_encrypted, DashboardError, self.label)
 
     @property
     def _token(self) -> str:
         from app import settings
-        return settings.decrypt_secret(self._token_encrypted) if self._token_encrypted else ""
+        return settings.decrypt_for(self._token_encrypted, DashboardError, self.label)
 
     @property
     def has_token(self) -> bool:

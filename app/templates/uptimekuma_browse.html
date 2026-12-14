@@ -97,6 +97,9 @@
               <span class="text-warning">Monitor existiert in Uptime Kuma nicht mehr</span>
             {% elif row.state == 'other' %}
               <span class="text-base-content/50">mit einer anderen Uptime-Kuma-Verbindung verknüpft</span>
+            {% elif row.state == 'linked' %}
+              <span class="text-base-content/60">verknüpft mit Monitor {{ row.monitor_id }}</span>
+              <span class="text-xs text-base-content/50">· Uptime Kuma gerade nicht abrufbar</span>
             {% elif row.state == 'suggested' %}
               <span class="text-base-content/60">Treffer:</span> {{ row.monitor.name }}
               <span class="text-xs text-base-content/50">· {{ row.monitor.type }}</span>

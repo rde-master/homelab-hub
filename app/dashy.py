@@ -151,7 +151,7 @@ class DashyClient:
 
     def _decrypt(self, value: Optional[str]) -> str:
         from app import settings
-        return settings.decrypt_secret(value) if value else ""
+        return settings.decrypt_for(value, DashyError, self.label)
 
     def close(self) -> None:
         self._client.close()

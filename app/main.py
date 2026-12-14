@@ -72,6 +72,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     models.fail_orphaned_pihole_jobs()
     models.fail_orphaned_host_facts()
     backup_runs.fail_orphaned()
+    if settings.secret_key_mismatch():
+        audit.log("system", "secret_key_passt_nicht", detail_text="Gespeicherte Zugangsdaten lassen sich mit dem "
+                  "jetzigen SECRET_KEY nicht entschlüsseln — bisherigen SECRET_KEY wieder setzen.")
     scheduler.start()
     yield
     scheduler.shutdown()
@@ -3534,7 +3537,7 @@ def uptimekuma_browse(request: Request, connection_id: int) -> HTMLResponse:
         if linked_cid and linked_mid:
             state = "linked" if int(linked_cid) == connection_id else "other"
             monitor = monitors.get(int(linked_mid)) if state == "linked" else None
-            entry_rows.append({"entry": entry, "state": state, "monitor": monitor,
+            entry_rows.append({"entry": entry, "state": state, "monitor": monitor, "monitor_id": linked_mid,
                                "missing": state == "linked" and not error and monitor is None,
                                "status": _kuma_status_for(entry, status_map) if state == "linked" else None})
             continue
