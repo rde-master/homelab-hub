@@ -1241,6 +1241,10 @@ einer Stelle: [app/VERSION](app/VERSION). Sie erscheint in der Seitenleiste
 (unter „Homelab Hub“; der Git-Stand des Builds als Tooltip) und als
 Image-Tag in der Registry (`:latest`, `:<version>`, `:<commit>`). Das Image baut
 [GitHub Actions](.github/workflows/ci.yml) nach grünen Tests bei jedem Push auf `main`.
+Zu jeder neuen Version legt derselbe Workflow ein GitHub-Release an; die
+Release-Notes erzeugt [tools/release_notes.py](tools/release_notes.py) aus den
+„Was ist neu“-Texten in `app/whatsnew.py`, den Commits seit der vorigen Version
+und dem Pull-Befehl für das Image.
 
 Neue Version veröffentlichen: `app/VERSION` ändern, committen und taggen
 (`git tag v$(cat app/VERSION)`).

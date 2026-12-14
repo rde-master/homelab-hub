@@ -1,5 +1,6 @@
 # Tests bei jedem Push und Pull Request; auf main zusätzlich das Docker-Image
-# bauen und nach ghcr.io/<owner>/homelab-hub pushen (:latest, :<version>, :<commit>).
+# bauen, nach ghcr.io/<owner>/homelab-hub pushen (:latest, :<version>, :<commit>)
+# und ein GitHub-Release mit Release-Notes (tools/release_notes.py) anlegen.
 name: CI
 
 on:
@@ -69,3 +70,27 @@ jobs:
             org.opencontainers.image.licenses=MIT
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    # GitHub-Release für die Version aus app/VERSION, sobald das Image steht.
+    # Gibt es das Release schon, bleibt es unverändert (Commits ohne neue Version).
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat app/VERSION)"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version gibt es schon."
+            exit 0
+          fi
+          python3 tools/release_notes.py "$version" > notes.md
+          cat notes.md
+          gh release create "v$version" --title "Homelab Hub $version" --notes-file notes.md --target "$GITHUB_SHA" --latest
