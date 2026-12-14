@@ -1,0 +1,91 @@
+{# Reiter „Uptime Kuma“: Monitor verknüpfen, anlegen, Verknüpfung lösen. #}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="hint mt-0 max-w-2xl">
+    Ein Eintrag ist mit höchstens einem Monitor verknüpft. Der Status erscheint auf Übersicht und Topologie.
+  </p>
+  <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu laden</button>
+</div>
+
+{% if linked_elsewhere %}
+{% call ui.alert('warning') %}
+  Verknüpft mit Monitor {{ kuma_link.kuma_monitor_id }} einer deaktivierten oder gelöschten Verbindung.
+  <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/kuma/unlink') }}" class="mt-2">
+    <input type="hidden" name="entry_tab" value="kuma">
+    <button type="submit" class="btn btn-ghost btn-xs">{{ icon('unlink', 'size-3.5') }}Verknüpfung lösen</button>
+  </form>
+{% endcall %}
+{% endif %}
+
+{% for row in connections %}
+{% set c = row.connection %}
+<section class="subsection">
+  <h2 class="subsection-title">
+    {{ icon('heart-pulse', 'size-4 text-base-content/60') }}{{ c.label }}
+    <a href="{{ u('/uptimekuma/' ~ c.id ~ '/browse') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Vergleich aller Einträge</a>
+  </h2>
+
+  {% if row.linked %}
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+      {% if row.status %}
+        {{ ui.dot_badge(row.status.label, row.status.variant) }}
+        {% if row.status.monitor_name %}<span class="font-medium">{{ row.status.monitor_name }}</span>{% endif %}
+        {% if row.status.detail %}<span class="text-xs text-base-content/60">{{ row.status.detail }}</span>{% endif %}
+        {% if row.status.cert_warning %}{{ ui.dot_badge('Zertifikat läuft bald ab', 'warning') }}{% endif %}
+      {% else %}
+        <span class="text-base-content/60">verknüpft (Monitor {{ kuma_link.kuma_monitor_id }})</span>
+      {% endif %}
+      <span class="ml-auto flex flex-wrap gap-1">
+        <a href="{{ c.url.rstrip('/') }}/dashboard/{{ kuma_link.kuma_monitor_id }}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">{{ icon('external-link', 'size-3.5') }}Monitor öffnen</a>
+        <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/kuma/unlink') }}" class="inline">
+          <input type="hidden" name="entry_tab" value="kuma">
+          <button type="submit" class="btn btn-ghost btn-xs"
+                  onclick="return confirm('Verknüpfung lösen? Der Monitor in Uptime Kuma bleibt bestehen.')">{{ icon('unlink', 'size-3.5') }}Verknüpfung lösen</button>
+        </form>
+      </span>
+    </div>
+  {% elif kuma_link %}
+    <p class="hint mt-0">Der Eintrag ist bereits mit einem Monitor einer anderen Verbindung verknüpft.</p>
+  {% elif row.error %}
+    {% call ui.alert('warning', 'Monitore nicht abrufbar') %}{{ row.error }}{% endcall %}
+  {% else %}
+    {% if row.suggestion %}
+    <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/kuma/link') }}" class="mb-4 flex flex-wrap items-center gap-2 rounded-box border border-success/30 bg-success/5 p-3 text-sm">
+      <input type="hidden" name="connection_id" value="{{ c.id }}">
+      <input type="hidden" name="monitor_id" value="{{ row.suggestion.id }}">
+      {{ icon('link', 'size-4 text-success') }}
+      <span>Passender Monitor gefunden: <strong>{{ row.suggestion.name }}</strong>
+        <span class="text-xs text-base-content/50">· {{ row.suggestion.type }}</span></span>
+      <button type="submit" class="btn btn-success btn-soft btn-xs ml-auto">{{ icon('link', 'size-3.5') }}Verknüpfen</button>
+    </form>
+    {% endif %}
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/kuma/link') }}" class="field mb-0">
+        <input type="hidden" name="connection_id" value="{{ c.id }}">
+        <label class="field-label" for="kuma-monitor-{{ c.id }}">Mit bestehendem Monitor verknüpfen</label>
+        <div class="flex gap-2">
+          <select class="select select-sm w-full" id="kuma-monitor-{{ c.id }}" name="monitor_id" required {{ 'disabled' if not row.monitors }}>
+            <option value="">{{ '— Monitor auswählen —' if row.monitors else 'keine freien Monitore' }}</option>
+            {% for m in row.monitors %}
+            <option value="{{ m.id }}" {{ 'selected' if row.suggestion and row.suggestion.id == m.id }}>{{ m.name }} ({{ m.type }})</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm" {{ 'disabled' if not row.monitors }}>{{ icon('link', 'size-3.5') }}Verknüpfen</button>
+        </div>
+        <p class="hint">Nur Monitore, die noch mit keinem Eintrag verknüpft sind.</p>
+      </form>
+      <div class="field mb-0">
+        <span class="field-label">Neuen Monitor anlegen</span>
+        {% if row.can_create %}
+        <div><a href="{{ u('/uptimekuma/' ~ c.id ~ '/create?entry_id=' ~ entry.id ~ '&entry_tab=kuma') }}" class="btn btn-primary btn-soft btn-sm">{{ icon('plus') }}Monitor anlegen</a></div>
+        <p class="hint">Mit Vorschlag für Art, Adresse und Intervall — vor dem Anlegen änderbar.</p>
+        {% else %}
+        <p class="hint mt-0">Zum Anlegen braucht die Verbindung Benutzername und Passwort (nicht nur einen API-Key).</p>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% else %}
+<p class="hint">Keine aktive Uptime-Kuma-Verbindung — unter <a class="link" href="{{ u('/uptimekuma') }}">Uptime Kuma</a> eine anlegen.</p>
+{% endfor %}

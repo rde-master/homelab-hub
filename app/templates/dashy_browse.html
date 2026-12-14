@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}{{ connection.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(connection.label, 'Die eingelesene Dashy-Konfiguration mit allen Seiten und Sektionen. Einträge werden über ihre URL Homelab Hub zugeordnet — das bleibt auch nach Änderungen von Hand in Dashy stabil.', sub=connection.url) %}
+  <a href="{{ u('/dashy/' ~ connection.id ~ '/browse') }}" class="btn btn-sm" data-progress="Dashy neu einlesen">{{ icon('refresh-cw') }}Neu einlesen</a>
+  <a href="{{ dashy_url }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">{{ icon('external-link') }}Dashy öffnen</a>
+  <a href="{{ u('/dashy/' ~ connection.id ~ '/backups') }}" class="btn btn-ghost btn-sm">{{ icon('archive') }}Sicherungen</a>
+  <a href="{{ u('/dashy/' ~ connection.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Verbindung</a>
+{% endcall %}
+
+{% if msg %}
+{% set parts = msg.split(':', 2) %}
+{% call ui.alert('success') %}
+  {% if parts[0] == 'hinzugefuegt' %}{{ parts[1] }} Eintrag/Einträge hinzugefügt: {{ parts[2] }}. In Dashy die Seite neu laden.
+  {% elif parts[0] == 'entfernt' %}Eintrag vom Dashboard entfernt.
+  {% else %}{{ msg }}{% endif %}
+{% endcall %}
+{% endif %}
+{% if error %}{% call ui.alert('error') %}{{ error }}{% endcall %}{% endif %}
+
+{% if pages %}
+<form id="dashy-bulk" method="post" action="{{ u('/dashy/' ~ connection.id ~ '/add') }}"></form>
+<div class="panel mb-8">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('plus', 'size-4 text-base-content/60') }}Noch nicht auf dem Dashboard</span>
+    <span class="badge badge-ghost badge-sm">{{ missing | length }}</span>
+  </div>
+  {% if missing %}
+  <div class="flex flex-wrap items-end gap-3 border-b border-base-300 bg-base-200/40 px-5 py-3">
+    {% set form_id = 'dashy-bulk' %}{% include "_dashy_target.html" %}
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/60">Icon</span>
+      <select class="select select-sm w-52" name="icon_mode" form="dashy-bulk">
+        <option value="favicon">Favicon der Seite</option>
+        <option value="hl">Dashboard Icons nach Name (hl-…)</option>
+        <option value="favicon-local">Favicon, lokal geladen</option>
+        <option value="generative">Generiert</option>
+      </select>
+    </label>
+    <label class="toggle-row self-center pb-1">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="status_check" form="dashy-bulk" checked>
+      <span>Status-Check</span>
+    </label>
+    <button type="submit" form="dashy-bulk" class="btn btn-primary btn-sm"
+            onclick="return document.querySelectorAll('input[name=entry_ids]:checked').length > 0 || (alert('Bitte zuerst Einträge auswählen.'), false)">
+      {{ icon('plus') }}Ausgewählte hinzufügen
+    </button>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr>
+        <th class="w-8"><input type="checkbox" class="checkbox checkbox-xs" aria-label="alle Dienste auswählen"
+            onclick="document.querySelectorAll('input[name=entry_ids]').forEach(function (c) { c.checked = this.checked; }, this)"></th>
+        <th>Eintrag</th><th>Link auf dem Dashboard</th><th class="text-end">Aktion</th>
+      </tr></thead>
+      <tbody>
+      {% for e in missing %}
+        {% set url = entry_urls[e.id] %}
+        <tr>
+          <td>{% if url %}<input type="checkbox" class="checkbox checkbox-xs" name="entry_ids" value="{{ e.id }}" form="dashy-bulk" aria-label="{{ e.name }} auswählen">{% endif %}</td>
+          <td>
+            <div class="flex items-center gap-2.5">
+              <span class="{{ 'text-accent' if e.external else ('text-success' if e.type == 'service' else 'text-primary') }}">{{ icon('globe' if e.type == 'service' else 'server', 'size-4') }}</span>
+              <a href="{{ u('/entries/' ~ e.id) }}" class="font-medium hover:text-primary">{{ e.name }}</a>
+              {% if e.external %}<span class="badge badge-accent badge-soft badge-xs">extern</span>{% endif %}
+            </div>
+          </td>
+          <td class="font-mono text-xs text-base-content/60">
+            {% if url %}{{ url }}{% else %}<span class="font-sans text-base-content/40">Maschine — Adresse der Weboberfläche beim Hinzufügen angeben</span>{% endif %}
+          </td>
+          <td class="text-end"><a href="{{ u('/dashy/' ~ connection.id ~ '/add?entry_id=' ~ e.id) }}" class="btn btn-ghost btn-xs">{{ icon('plus', 'size-3.5') }}Hinzufügen…</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="px-5 py-4 text-sm text-base-content/60">Alle aktiven Einträge stehen bereits auf dem Dashboard.</p>
+  {% endif %}
+</div>
+
+<div id="dashboard" class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <h2 class="text-lg font-semibold tracking-tight">Dashboard</h2>
+  {% if describable %}
+  <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/describe') }}"
+        onsubmit="return confirm('Bei {{ describable }} zugeordneten Einträgen ohne Beschreibung die IP-Adresse eintragen?')">
+    <button type="submit" class="btn btn-sm">{{ icon('network') }}IP als Beschreibung ergänzen ({{ describable }})</button>
+  </form>
+  {% endif %}
+</div>
+{% for page in pages %}
+<div class="panel mb-5">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">
+      {{ icon('layout-grid', 'size-4 text-base-content/60') }}{{ page.name }}
+      <span class="font-mono text-xs font-normal text-base-content/50">{{ page.path }}</span>
+    </span>
+    <span class="flex items-center gap-2">
+      <span class="text-xs font-normal text-base-content/50">{{ page.sections | length }} Abschnitt{{ 'e' if page.sections | length != 1 }}</span>
+      {% if not page.editable %}<span class="badge badge-warning badge-soft badge-sm">nur lesend</span>{% endif %}
+    </span>
+  </div>
+  {% if page.error %}<p class="border-b border-base-300 px-5 py-2 text-xs text-warning">{{ page.error }}</p>{% endif %}
+  {% for section in page.sections %}
+  <div class="border-b border-base-300 last:border-b-0">
+    <div class="flex flex-wrap items-center gap-2 bg-base-200/40 px-5 py-2 text-sm font-medium">
+      {% if section.icon %}<span class="font-mono text-[0.7rem] font-normal text-base-content/40" title="Icon">{{ section.icon }}</span>{% endif %}
+      {{ section.name or '(ohne Namen)' }}
+      <span class="text-xs font-normal text-base-content/50">{{ section['items'] | length }} Eintr{{ 'ag' if section['items'] | length == 1 else 'äge' }}</span>
+      {% if section.collapsed %}<span class="badge badge-ghost badge-xs">eingeklappt</span>{% endif %}
+      {% if page.editable %}
+      <span class="ml-auto flex items-center gap-1 font-normal">
+        {% for action, ico, label, disabled in [('up', 'chevron-right', 'nach oben', loop.first), ('down', 'chevron-right', 'nach unten', loop.last)] %}
+        <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/section') }}">
+          <input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="file" value="{{ page.file }}">
+          <input type="hidden" name="index" value="{{ section.index }}"><input type="hidden" name="expected_name" value="{{ section.name or '' }}">
+          <button type="submit" class="btn btn-ghost btn-square btn-xs" title="Abschnitt {{ label }}" aria-label="Abschnitt {{ label }}" {{ 'disabled' if disabled }}>
+            <span class="inline-block {{ '-rotate-90' if action == 'up' else 'rotate-90' }}">{{ icon(ico, 'size-3.5') }}</span>
+          </button>
+        </form>
+        {% endfor %}
+        <details class="relative">
+          <summary class="btn btn-ghost btn-xs list-none">{{ icon('pencil', 'size-3.5') }}Abschnitt bearbeiten</summary>
+          <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/section') }}"
+                class="absolute right-0 z-10 mt-1 w-80 rounded-box border border-base-300 bg-base-100 p-4 shadow-lg">
+            <input type="hidden" name="action" value="edit"><input type="hidden" name="file" value="{{ page.file }}">
+            <input type="hidden" name="index" value="{{ section.index }}"><input type="hidden" name="expected_name" value="{{ section.name or '' }}">
+            <label class="field mb-3"><span class="field-label">Name</span>
+              <input type="text" class="input input-sm w-full" name="name" value="{{ section.name or '' }}" required></label>
+            <label class="field mb-3"><span class="field-label">Icon <span class="font-normal text-base-content/50">(optional)</span></span>
+              <input type="text" class="input input-sm w-full font-mono" name="icon" value="{{ section.icon }}" placeholder="fas fa-server, hl-proxmox …"></label>
+            <label class="toggle-row mb-3"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="collapsed" {{ 'checked' if section.collapsed }}><span>eingeklappt anzeigen</span></label>
+            <div class="flex items-center gap-2">
+              <button type="submit" class="btn btn-primary btn-sm">{{ icon('check', 'size-3.5') }}Speichern</button>
+              <button type="submit" name="action" value="delete" class="btn btn-ghost btn-sm ml-auto text-error" formnovalidate
+                      onclick="return confirm('Abschnitt „{{ (section.name or '') | replace("'", '') }}“{{ ' mit ' ~ section['items'] | length ~ ' Einträgen' if section['items'] }} löschen?')">{{ icon('trash-2', 'size-3.5') }}Löschen</button>
+            </div>
+          </form>
+        </details>
+      </span>
+      {% endif %}
+    </div>
+    {% if section['items'] %}
+    <table class="data-table">
+      <tbody>
+      {% for row in section['items'] %}
+        {% set it = row.item %}
+        <tr>
+          <td class="w-1/4">
+            <div class="font-medium">{{ it.title }}</div>
+            {% if it.description %}<div class="text-xs text-base-content/60">{{ it.description }}</div>
+            {% elif row.ip %}<div class="text-xs text-base-content/40">ohne Beschreibung · IP {{ row.ip }}</div>{% endif %}
+          </td>
+          <td class="font-mono text-xs text-base-content/60">{{ it.url or '—' }}</td>
+          <td>
+            {% if row.entry %}
+              <a href="{{ u('/entries/' ~ row.entry.id) }}" class="inline-flex items-center gap-1.5 text-sm hover:text-primary">
+                {{ icon('link-2', 'size-3.5 text-success') }}{{ row.entry.name }}
+              </a>
+            {% elif row.adopt_internal %}
+              <div class="flex flex-wrap gap-1">
+                <a href="{{ u(row.adopt_internal) }}" class="btn btn-primary btn-soft btn-xs" title="Als eigener Dienst mit Proxy Host und Domain">{{ icon('import', 'size-3.5') }}als Dienst</a>
+                <a href="{{ u(row.adopt_external) }}" class="btn btn-ghost btn-xs" title="Als externer Dienst, ohne NPM/Pi-hole">{{ icon('external-link', 'size-3.5') }}als extern</a>
+              </div>
+            {% elif row.adopt_external %}
+              <a href="{{ u(row.adopt_external) }}" class="btn btn-primary btn-soft btn-xs" title="Fremde Domain — als externer Dienst, ohne NPM/Pi-hole">{{ icon('external-link', 'size-3.5') }}als extern</a>
+            {% else %}<span class="text-xs text-base-content/40">kein Link</span>{% endif %}
+          </td>
+          <td class="w-20 text-end">
+            {% if page.editable %}
+            <div class="flex justify-end gap-1">
+              <a href="{{ u('/dashy/' ~ connection.id ~ '/item?file=' ~ (page.file | urlencode) ~ '&section=' ~ section.index ~ '&item=' ~ row.index) }}"
+                 class="btn btn-ghost btn-square btn-xs" title="Bearbeiten / verschieben" aria-label="Bearbeiten">{{ icon('pencil', 'size-3.5') }}</a>
+              <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/remove') }}"
+                    onsubmit="return confirm('„{{ it.title }}“ vom Dashboard entfernen?')">
+                <input type="hidden" name="file" value="{{ page.file }}">
+                <input type="hidden" name="section_index" value="{{ section.index }}">
+                <input type="hidden" name="item_index" value="{{ row.index }}">
+                <input type="hidden" name="url" value="{{ it.url or '' }}">
+                <button type="submit" class="btn btn-ghost btn-square btn-xs text-base-content/40 hover:text-error" title="Vom Dashboard entfernen" aria-label="Vom Dashboard entfernen">{{ icon('trash-2', 'size-3.5') }}</button>
+              </form>
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="px-5 py-3 text-xs text-base-content/50">Leerer Abschnitt.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="px-5 py-4 text-sm text-base-content/50">Keine Abschnitte.</p>
+  {% endfor %}
+  {% if page.editable %}
+  <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/section') }}" class="flex flex-wrap items-center gap-2 border-t border-base-300 px-5 py-3">
+    <input type="hidden" name="action" value="add"><input type="hidden" name="file" value="{{ page.file }}">
+    <input type="text" class="input input-sm w-56" name="name" placeholder="Neuer Abschnitt" required aria-label="Name des neuen Abschnitts">
+    <input type="text" class="input input-sm w-44 font-mono" name="icon" placeholder="Icon (optional)" aria-label="Icon">
+    <button type="submit" class="btn btn-sm">{{ icon('plus', 'size-3.5') }}Abschnitt anlegen</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

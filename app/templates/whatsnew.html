@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Was ist neu — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Was ist neu', 'Was mit jeder Version dazugekommen ist — die neueste zuerst. Nach einem Update zeigt ein Fenster einmalig die Neuerungen seit dem letzten Besuch.') %}
+  <span class="badge badge-soft badge-primary gap-1.5">{{ icon('sparkles', 'size-3.5') }}Version {{ app_version }}</span>
+{% endcall %}
+
+<ol class="whatsnew max-w-4xl">
+  {% for r in releases %}
+  <li class="whatsnew-release" id="v{{ r.version }}">
+    <div class="whatsnew-mark{{ ' whatsnew-mark-new' if r.new }}"></div>
+    <div class="panel">
+      <div class="panel-header">
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <span>{{ r.title }}</span>
+          <span class="font-mono text-xs font-normal text-base-content/50">{{ r.version }}</span>
+          {% if r.new %}<span class="badge badge-primary badge-soft badge-sm">neu</span>{% endif %}
+        </span>
+        <time class="text-xs font-normal text-base-content/50" datetime="{{ r.date }}">{{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[0:4] }}</time>
+      </div>
+      <ul class="panel-body space-y-3.5">
+        {% for i in r['items'] %}
+        <li class="flex gap-3">
+          <span class="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-base-200 text-base-content/70">{{ icon(i.icon, 'size-4') }}</span>
+          <div class="min-w-0">
+            <div class="text-sm font-medium">{{ i.title }}</div>
+            <p class="text-sm text-base-content/65">{{ i.text }}</p>
+            {% if i.href %}<a href="{{ u(i.href) }}" class="link link-hover mt-0.5 inline-flex items-center gap-1 text-xs text-primary">Öffnen{{ icon('chevron-right', 'size-3') }}</a>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+<p class="hint mt-4 max-w-4xl">Ältere Versionen und Fehlerkorrekturen stehen in der Versionsgeschichte des Quelltexts.</p>
+{% endblock %}

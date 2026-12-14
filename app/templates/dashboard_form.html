@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Dashboard bearbeiten' if dashboard else 'Dashboard verbinden' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Dashboard bearbeiten' if dashboard else 'Dashboard verbinden', sub=dashboard.url if dashboard else None) }}
+{{ ui.flash(msg, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/dashboards/' ~ dashboard.id) if dashboard else u('/dashboards/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ dashboard.label if dashboard else '' }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="url">Adresse</label>
+        <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ dashboard.url if dashboard else '' }}"
+               placeholder="http://10.0.0.20:3001" required>
+      </div>
+    </div>
+
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('key-round', 'size-4 text-base-content/60') }}API-Token <span class="font-normal text-base-content/50">(empfohlen)</span></h2>
+      <div class="field">
+        <label class="field-label" for="api_token">{{ ('Neuer API-Token (leer = unverändert)' if dashboard.api_token else 'API-Token') if dashboard else 'API-Token' }}</label>
+        <input type="password" class="input w-full font-mono" id="api_token" name="api_token" autocomplete="off"
+               placeholder="{{ '••••••••  (hinterlegt)' if dashboard and dashboard.api_token else 'ludash_…' }}">
+        <p class="hint">
+          Im Dashboard unter <em>Einstellungen → API-Tokens</em> anlegen; <strong>read-only</strong> genügt. Damit liest
+          Homelab Hub Systeme und Update-Stände ohne Anmeldung — das Dashboard erlaubt nur 5 Anmeldungen pro Minute,
+          ohne Token kommt es deshalb schnell zu „too many requests“.
+        </p>
+        {% if dashboard and dashboard.api_token %}
+        <label class="toggle-row mt-1"><input type="checkbox" class="checkbox checkbox-sm" name="remove_api_token"><span>Token entfernen</span></label>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('server', 'size-4 text-base-content/60') }}Anmeldung <span class="font-normal text-base-content/50">(optional — nur für Anlegen/Umstellen)</span></h2>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="username">Benutzername</label>
+          <input type="text" class="input w-full" id="username" name="username" value="{{ dashboard.username if dashboard else '' }}" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field-label" for="secret">{{ 'Neues Passwort (leer = unverändert)' if dashboard and dashboard.secret else 'Passwort' }}</label>
+          <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if dashboard and dashboard.secret else '' }}" autocomplete="new-password">
+        </div>
+      </div>
+      <p class="hint">
+        API-Tokens dürfen im Dashboard keine Systeme anlegen oder ändern und keine SSH-Zugangsdaten lesen. Für
+        „Im Update-Dashboard anlegen“ und „Auf Domainnamen umstellen“ braucht es deshalb ein Konto ohne TOTP
+        (Zwei-Faktor). Die Sitzung wird wiederverwendet, nicht bei jeder Aktion neu angemeldet.
+        Benutzername leeren = Anmeldung entfernen.
+      </p>
+    </section>
+
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="verify_tls" name="verify_tls" {{ 'checked' if dashboard and dashboard.verify_tls }}>
+      <span>TLS-Zertifikat prüfen</span>
+    </label>
+    {% if dashboard %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if dashboard.enabled }}>
+      <span>aktiv</span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/dashboards') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if dashboard %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <a href="{{ u('/dashboards/' ~ dashboard.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-sm w-full justify-start">{{ icon('shuffle') }}Vergleichen</a>
+      <form method="post" action="{{ u('/dashboards/' ~ dashboard.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}Verbindung prüfen</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/dashboards/' ~ dashboard.id ~ '/delete') }}"
+            onsubmit="return confirm('Verbindung wirklich löschen?')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

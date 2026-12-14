@@ -1,0 +1,75 @@
+{# Reiter „Dockhand“: Container zum Dienst verknüpfen (Update-Anzeige). #}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="hint mt-0 max-w-2xl">
+    Über den verknüpften Container zeigen Übersicht und Topologie an, ob ein neues Image bereitsteht.
+    Verknüpft wird über Umgebung und Namen des Containers — ein Image-Update (neue Container-ID) ändert daran nichts.
+  </p>
+  <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu laden</button>
+</div>
+
+<section class="subsection">
+  <h2 class="subsection-title">{{ icon('container', 'size-4 text-base-content/60') }}Verknüpfter Container</h2>
+  {% if current %}
+    {% set ct = current.container %}
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+      {{ ui.dot_badge(ct.status or ct.state, 'success' if ct.state == 'running' else 'neutral') }}
+      <span class="font-medium">{{ ct.name }}</span>
+      <span class="font-mono text-xs text-base-content/60">{{ ct.image }}</span>
+      <span class="text-xs text-base-content/50">{{ current.connection.label }} · {{ current.environment.name }}</span>
+      {% if has_update is true %}{{ ui.dot_badge('Update verfügbar', 'warning') }}
+      <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/updates/containers') }}" data-progress="Container aktualisieren"
+            onsubmit="return confirm('Container {{ ct.name }} jetzt mit dem neuen Image neu anlegen? Der Dienst ist dabei kurz nicht erreichbar.')">
+        <button type="submit" class="btn btn-warning btn-soft btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Image aktualisieren</button>
+      </form>
+      {% elif has_update is false %}{{ ui.dot_badge('aktuell', 'success') }}{% endif %}
+      <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/dockhand/link') }}" class="ml-auto">
+        <input type="hidden" name="container" value="">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('unlink', 'size-3.5') }}Verknüpfung lösen</button>
+      </form>
+    </div>
+  {% elif linked %}
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+      {{ ui.dot_badge('nicht gefunden', 'warning') }}
+      <span class="text-base-content/60">Container {% if linked.name %}<b>{{ linked.name }}</b>{% else %}<code>{{ (linked.id or '') | truncate(16, true, '…') }}</code>{% endif %} ist in Dockhand nicht (mehr) vorhanden oder die Verbindung ist nicht erreichbar.</span>
+      <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/dockhand/link') }}" class="ml-auto">
+        <input type="hidden" name="container" value="">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('unlink', 'size-3.5') }}Verknüpfung lösen</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="hint mt-0">Noch kein Container verknüpft.</p>
+  {% endif %}
+</section>
+
+{% for row in connections %}
+{% if row.error %}
+{% call ui.alert('warning', row.connection.label ~ ' nicht abrufbar') %}{{ row.error }}{% endcall %}
+{% endif %}
+{% endfor %}
+
+{% if connections %}
+<form method="post" action="{{ u('/entries/' ~ entry.id ~ '/dockhand/link') }}" class="field mb-0">
+  <label class="field-label" for="dockhand-container">{{ 'Anderen Container verknüpfen' if current or linked else 'Container verknüpfen' }}</label>
+  <div class="flex flex-wrap gap-2">
+    <select class="select select-sm w-full md:w-[32rem]" id="dockhand-container" name="container" required>
+      <option value="">— Container auswählen —</option>
+      {% for row in connections %}
+      {% for e in row.environments %}
+      <optgroup label="{{ row.connection.label }} · {{ e.env.name }}">
+        {% for ct in e.containers | sort(attribute='name') %}
+        {% set value = row.connection.id ~ ':' ~ e.env.id ~ ':' ~ ct.id ~ ':' ~ ct.name %}
+        <option value="{{ value }}" {{ 'selected' if current and current.container.id == ct.id and current.connection.id == row.connection.id }}>
+          {{ ct.name }} — {{ ct.image }}{% if ct.owner %} (bereits bei {{ ct.owner }}){% endif %}{% if ct.state != 'running' %} [{{ ct.state }}]{% endif %}
+        </option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-sm">{{ icon('link', 'size-3.5') }}Verknüpfen</button>
+  </div>
+  <p class="hint">Container, die schon mit einem anderen Dienst verknüpft sind, sind markiert. Einträge lassen sich auch unter „Dockhand → Durchsuchen“ direkt aus Containern anlegen.</p>
+</form>
+{% else %}
+<p class="hint">Keine aktive Dockhand-Verbindung — unter <a class="link" href="{{ u('/dockhand') }}">Dockhand</a> eine anlegen.</p>
+{% endif %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Extern — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Externe Dienste und Maschinen', 'Alles außerhalb der eigenen Zone bzw. des eigenen Netzes — Cloud-Dienste, VPS, fremde Websites. Wird nie in NPM oder Pi-hole geschrieben, steht aber Uptime Kuma, Dashy, Termix, Update-Dashboard und der Topologie zur Verfügung.') %}
+  <a href="{{ u('/entries/new?type=host&external=1') }}" class="btn btn-sm">{{ icon('plus') }}Externe Maschine</a>
+  <a href="{{ u('/entries/new?type=service&external=1') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Externer Dienst</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% for e in kuma_errors %}{% call ui.alert('warning', 'Uptime-Kuma-Status nicht abrufbar') %}{{ e }}{% endcall %}{% endfor %}
+
+<div class="panel">
+  <div class="border-b border-base-300 p-3 sm:px-5">{{ ui.filter('#external-table') }}</div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="external-table">
+      <thead>
+        <tr>
+          <th>Name</th><th>Typ</th><th>Adresse</th><th>Aktiv</th>
+          {% if kuma_enabled %}<th>Erreichbar</th>{% endif %}
+          <th data-no-sort>Update</th><th data-no-sort></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        {% set e = row.entry %}
+        {% set is_service = e.type == 'service' %}
+        <tr>
+          <td>
+            <div class="flex items-center gap-3">
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-accent/15 text-accent">
+                {{ icon('globe' if is_service else 'server', 'size-4') }}
+              </span>
+              <a href="{{ u('/entries/' ~ e.id) }}" class="font-medium hover:text-primary">{{ e.name }}</a>
+            </div>
+          </td>
+          <td class="text-base-content/70">{{ 'Dienst' if is_service else 'Maschine' }}</td>
+          <td class="font-mono text-xs text-base-content/70">
+            {% if is_service %}{{ row.url }}{% if e.target_address %}<span class="text-base-content/40"> · auf {{ e.target_address }}</span>{% endif %}
+            {% else %}{{ e.target_address }}{% endif %}
+          </td>
+          <td data-sort-value="{{ 1 if e.enabled else 0 }}">{{ ui.enabled_badge(e.enabled, off='aus') }}</td>
+          {% if kuma_enabled %}
+          <td>
+            {% if row.kuma %}
+              <span class="tooltip" data-tip="{{ row.kuma.detail or row.kuma.label }}">{{ ui.dot_badge(row.kuma.label, row.kuma.variant) }}</span>
+              {% if row.kuma.cert_warning %}<span class="badge badge-warning badge-soft badge-xs ml-1">Zert. {{ row.kuma.cert_days }} T</span>{% endif %}
+            {% else %}<span class="text-base-content/30">—</span>{% endif %}
+          </td>
+          {% endif %}
+          <td>
+            {% if row.update_info is none %}<span class="text-base-content/30">—</span>
+            {% elif row.update_info > 0 %}{{ ui.dot_badge(row.update_info ~ ' Update' ~ ('s' if row.update_info != 1 else ''), 'warning') }}
+            {% else %}{{ ui.dot_badge('aktuell', 'success') }}{% endif %}
+          </td>
+          <td>
+            <div class="flex justify-end gap-1">
+              {% if row.url %}<a href="{{ row.url }}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">{{ icon('external-link', 'size-3.5') }}Öffnen</a>{% endif %}
+              {% if not is_service %}<a href="{{ u('/ansible/run?host=' ~ e.id) }}" class="btn btn-ghost btn-xs">{{ icon('play', 'size-3.5') }}Ansible</a>{% endif %}
+              <a href="{{ u('/entries/' ~ e.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="{{ 7 if kuma_enabled else 6 }}" class="empty-row">Noch keine externen Einträge.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

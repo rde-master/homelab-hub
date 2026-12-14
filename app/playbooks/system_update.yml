@@ -1,0 +1,55 @@
+# Eingebautes Playbook von Homelab Hub: spielt ausstehende Paket-Updates ein
+# (Knopf „Pakete aktualisieren“ im Reiter „Updates“ einer Maschine).
+#
+# Bewusst vorsichtig:
+# - Debian/Ubuntu: `apt upgrade` (kein dist-upgrade — entfernt keine Pakete),
+#   RHEL-artige: `dnf upgrade`.
+# - Proxmox-Hosts werden übersprungen: dort gehört ein `apt dist-upgrade`
+#   über die Weboberfläche bzw. von Hand her, kein einfaches `upgrade`.
+# - Kein automatischer Neustart; am Ende steht nur, ob einer nötig ist.
+- name: Paket-Updates einspielen
+  hosts: all
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Proxmox-Host erkennen
+      ansible.builtin.stat:
+        path: /etc/pve
+      register: pve
+
+    - name: Proxmox-Hosts nicht von hier aktualisieren
+      ansible.builtin.fail:
+        msg: "Das ist ein Proxmox-Host — bitte über die Proxmox-Weboberfläche (Updates) oder mit `apt dist-upgrade` von Hand aktualisieren."
+      when: pve.stat.exists
+
+    - name: Pakete aktualisieren (apt)
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: "yes"
+      register: apt_result
+      when: ansible_facts.pkg_mgr == "apt"
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Pakete aktualisieren (dnf/yum)
+      ansible.builtin.package:
+        name: "*"
+        state: latest
+      register: dnf_result
+      when: ansible_facts.pkg_mgr in ["dnf", "dnf5", "yum"]
+
+    - name: Paketverwaltung nicht unterstützt
+      ansible.builtin.fail:
+        msg: "Paketverwaltung {{ ansible_facts.pkg_mgr }} wird von diesem Playbook nicht unterstützt."
+      when: ansible_facts.pkg_mgr not in ["apt", "dnf", "dnf5", "yum"]
+
+    - name: Neustart nötig?
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg:
+          - "{{ 'Pakete aktualisiert.' if (apt_result.changed | default(false)) or (dnf_result.changed | default(false)) else 'Nichts zu aktualisieren.' }}"
+          - "{{ 'Neustart nötig — bitte selbst einplanen.' if reboot.stat.exists else 'Kein Neustart nötig.' }}"

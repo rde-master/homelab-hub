@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Uptime Kuma — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Verbindung zu <a href="https://github.com/louislam/uptime-kuma" target="_blank" rel="noopener" class="link">Uptime Kuma</a>.
+  Dienste und Maschinen lassen sich dort als Monitore anlegen oder mit bestehenden verknüpfen; ihr Status
+  erscheint dann in Übersicht und Topologie. Bestehende Monitore lassen sich als Einträge übernehmen.
+  Angelegt wird nur per Klick, nie automatisch.
+{% endset %}
+{% call ui.header('Uptime Kuma', lead) %}
+  <a href="{{ u('/uptimekuma/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Uptime Kuma verbinden</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if kpis %}{{ ui.kpis(kpis) }}{% endif %}
+
+{% call ui.tiles() %}
+  {% for c in connections %}
+  {% call ui.tile(c.label, href='/uptimekuma/' ~ c.id ~ '/browse', ic='heart-pulse', tone='success', sub=c.url, enabled=c.enabled,
+                  facts=[('Status per', 'API-Key' if c.api_key else 'Benutzername/Passwort')]) %}
+    <a href="{{ u('/uptimekuma/' ~ c.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('shuffle', 'size-3.5') }}Vergleichen</a>
+    <a href="{{ u('/uptimekuma/' ~ c.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not connections %}
+{% call ui.tile_empty('Noch kein Uptime Kuma verbunden.', 'heart-pulse') %}{% endcall %}
+{% endif %}
+{% endblock %}

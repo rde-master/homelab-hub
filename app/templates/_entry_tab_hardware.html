@@ -1,0 +1,392 @@
+{# Reiter „Hardware & Netz“: Art, Netzwerk-Weg, Ressourcen. Erwartet `entry`, `hw`. #}
+{% macro bar(used, total, warn=0.8) -%}
+{% if used is not none and total %}
+{% set ratio = (used / total) if total else 0 %}
+<div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-base-200">
+  <div class="h-full rounded-full {{ 'bg-error' if ratio > 0.92 else ('bg-warning' if ratio > warn else 'bg-success') }}" style="width: {{ '%.1f' | format([ratio, 1] | min * 100) }}%"></div>
+</div>
+{% endif %}
+{%- endmacro %}
+{% macro speed_color(mbit) -%}
+{{ '#a855f7' if mbit and mbit >= 10000 else ('#3b82f6' if mbit and mbit >= 5000 else ('#06b6d4' if mbit and mbit >= 2500 else ('#22c55e' if mbit and mbit >= 1000 else ('#f59e0b' if mbit and mbit >= 100 else ('#ef4444' if mbit else 'currentColor'))))) }}
+{%- endmacro %}
+{% macro row(label, value) -%}
+{% if value not in (none, '', [], 0) %}<div class="flex justify-between gap-3 py-1 text-sm"><span class="text-base-content/60">{{ label }}</span><span class="text-end font-medium">{{ value }}</span></div>{% endif %}
+{%- endmacro %}
+
+{% macro refresh_form(label) -%}
+<form method="post" action="{{ u('/entries/' ~ entry.id ~ '/hardware/refresh') }}" class="flex flex-wrap items-center gap-2" data-progress="Hardware auslesen">
+  <select name="credential_id" class="select select-sm w-60" aria-label="Auch per SSH auslesen" {{ 'disabled' if not hw.facts_target }}>
+    <option value="">ohne SSH (Proxmox, Dockhand, UniFi)</option>
+    {% for c in hw.credentials %}<option value="{{ c.id }}" {{ 'selected' if hw.facts and hw.facts.credential_id == c.id }}>+ SSH als {{ c.label }} ({{ c.username }})</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">{{ icon('refresh-cw', 'size-3.5') }}{{ label }}</button>
+</form>
+{%- endmacro %}
+
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3" {% if hw.running %}data-tab-autoreload="4000"{% endif %}>
+  <div class="flex flex-wrap items-center gap-2">
+    {% if hw.kind_label %}<span class="badge badge-primary badge-soft gap-1.5">{{ icon('server', 'size-3.5') }}{{ hw.kind_label }}</span>{% endif %}
+    {% if hw.host_entry %}
+    <span class="text-sm text-base-content/60">läuft auf <a href="{{ u('/entries/' ~ hw.host_entry.id ~ '#hardware') }}" class="font-medium hover:text-primary">{{ hw.host_entry.name }}</a>
+      {% if hw.machine_label %}<span class="text-xs">({{ hw.machine_label }})</span>{% endif %}</span>
+    {% endif %}
+    {% if hw.docker_containers is not none %}<span class="badge badge-info badge-soft gap-1">{{ icon('container', 'size-3.5') }}Docker-Host</span>{% endif %}
+    {% if hw.running %}<span class="flex items-center gap-1.5 text-sm text-base-content/70"><span class="loading loading-spinner loading-xs"></span>wird ausgelesen …</span>
+    {% elif hw.loaded %}<span class="text-xs text-base-content/50">Stand {{ hw.cache.collected_at | dt }}{% if hw.facts and hw.facts.facts %} · SSH {{ hw.facts.collected_at | dt }}{% endif %}</span>{% endif %}
+  </div>
+  {% if hw.loaded and not hw.running %}{{ refresh_form('Aktualisieren') }}{% endif %}
+</div>
+{% if hw.cache and hw.cache.status == 'failed' %}{% call ui.alert('error', 'Auslesen fehlgeschlagen') %}{{ hw.cache.error }}{% endcall %}{% endif %}
+{% if hw.facts and hw.facts.status == 'failed' %}{% call ui.alert('warning', 'SSH-Auslesen fehlgeschlagen') %}{{ hw.facts.error }}{% endcall %}{% endif %}
+{% for e in hw.errors %}{% call ui.alert('warning') %}{{ e }}{% endcall %}{% endfor %}
+
+{% if not hw.loaded %}
+<div class="rounded-box border border-dashed border-base-300 px-6 py-10 text-center">
+  {% if hw.running %}
+  <div class="flex items-center justify-center gap-2 text-sm text-base-content/70"><span class="loading loading-spinner loading-sm"></span>Wird ausgelesen — dauert je nach Quellen einige Sekunden.</div>
+  {% else %}
+  <div class="mx-auto mb-4 max-w-xl text-sm text-base-content/70">
+    Noch nicht ausgelesen. Homelab Hub fragt Proxmox, Dockhand und UniFi (und auf Wunsch die Maschine per SSH) nur auf Klick ab
+    und speichert das Ergebnis — danach öffnet sich dieser Reiter ohne Wartezeit.
+  </div>
+  <div class="flex justify-center">{{ refresh_form('Jetzt auslesen') }}</div>
+  {% endif %}
+</div>
+{% else %}
+{# --- Netzwerk-Weg --- #}
+<section class="mb-6">
+  <h2 class="subsection-title">{{ icon('waypoints', 'size-4 text-base-content/60') }}Weg im Netzwerk</h2>
+  {% if hw.path %}
+  <div class="flex flex-col gap-y-3 lg:flex-row lg:flex-wrap">
+    {% for hop in hw.path %}
+    <div class="flex flex-col lg:flex-row lg:items-stretch">
+      {% if not loop.first %}
+      {% set link = hop.link or {} %}
+      <div class="flex shrink-0 flex-row items-center gap-2 py-1 pl-6 lg:w-24 lg:flex-col lg:justify-center lg:gap-1 lg:py-0 lg:pl-0" title="{{ link.label or 'verbunden' }}">
+        <div class="h-5 w-0.5 shrink-0 lg:h-0.5 lg:w-full" style="background: {{ speed_color(link.speed) }}{{ '; opacity: .5' if link.wireless }}"></div>
+        {% if link.label %}<span class="rounded border border-base-300 bg-base-100 px-1.5 py-0.5 text-center text-[0.65rem] leading-tight text-base-content/70">{{ link.label }}</span>{% endif %}
+      </div>
+      {% endif %}
+      <div class="w-full shrink-0 rounded-box border border-base-300 bg-base-100 p-3 shadow-xs lg:w-44 {{ 'ring-2 ring-primary/40' if loop.last }}">
+        <div class="flex items-center gap-2">
+          <span class="grid size-7 shrink-0 place-items-center rounded-lg {{ {'router': 'bg-sky-500/10 text-sky-600', 'switch': 'bg-sky-500/10 text-sky-600', 'ap': 'bg-sky-500/10 text-sky-600', 'node': 'bg-purple-500/10 text-purple-600', 'lxc': 'bg-indigo-500/10 text-indigo-600', 'qemu': 'bg-indigo-500/10 text-indigo-600', 'server': 'bg-indigo-500/10 text-indigo-600', 'docker': 'bg-cyan-500/10 text-cyan-600', 'service': 'bg-emerald-500/10 text-emerald-600'}.get(hop.kind, 'bg-base-200') }}">{{ icon(hop.icon, 'size-4') }}</span>
+          <div class="min-w-0">
+            {% if hop.entry_id and hop.entry_id != entry.id %}<a href="{{ u('/entries/' ~ hop.entry_id ~ '#hardware') }}" class="block truncate text-sm font-semibold hover:text-primary" title="{{ hop.title }}">{{ hop.title }}</a>
+            {% else %}<div class="truncate text-sm font-semibold" title="{{ hop.title }}">{{ hop.title }}</div>{% endif %}
+            <div class="truncate text-[0.7rem] text-base-content/50">{{ hop.subtitle }}</div>
+          </div>
+        </div>
+        {% for line in hop.lines %}<div class="mt-1 truncate font-mono text-[0.7rem] text-base-content/70" title="{{ line }}">{{ line }}</div>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="hint mt-2">Linienfarbe = Geschwindigkeit: <span style="color:#f59e0b">100 M</span> · <span style="color:#22c55e">1 G</span> · <span style="color:#06b6d4">2,5 G</span> · <span style="color:#3b82f6">5 G</span> · <span style="color:#a855f7">10 G</span>; grau = virtuell bzw. unbekannt.</p>
+  {% endif %}
+  {% for n in hw.notes %}<p class="hint mt-2">{{ n }}</p>{% endfor %}
+</section>
+
+<div class="grid items-start gap-5 xl:grid-cols-2">
+  {# --- Gast (LXC/VM) --- #}
+  {% if hw.guest %}
+  {% set g = hw.guest %}
+  <section class="subsection mb-0">
+    <h2 class="subsection-title">{{ icon('container' if g.type == 'lxc' else 'server', 'size-4 text-base-content/60') }}
+      {{ 'LXC' if g.type == 'lxc' else 'VM' }} {{ g.vmid }} · {{ g.name }}
+      <span class="ml-auto">{{ ui.dot_badge(g.status or 'unbekannt', 'success' if g.status == 'running' else 'neutral') }}</span></h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">CPU</div>
+        <div class="text-lg font-semibold">{{ g.vcpus }} {{ 'Kerne' if g.vcpus != 1 else 'Kern' }}</div>
+        <div class="text-xs text-base-content/60">{% if g.cpu_usage is not none %}{{ '%.0f' | format(g.cpu_usage * 100) }} % ausgelastet{% endif %}{% if g.cpu_type %} · Typ {{ g.cpu_type }}{% endif %}{% if g.cpu_limit %} · Limit {{ g.cpu_limit }}{% endif %}</div>
+        {{ bar(g.cpu_usage, 1) }}
+      </div>
+      <div>
+        <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">Arbeitsspeicher</div>
+        <div class="text-lg font-semibold">{{ g.memory_total | bytes }}</div>
+        <div class="text-xs text-base-content/60">{% if g.memory_used %}{{ g.memory_used | bytes }} belegt{% endif %}{% if g.swap %} · Swap {{ g.swap }} MiB{% endif %}</div>
+        {{ bar(g.memory_used, g.memory_total) }}
+      </div>
+    </div>
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Datenträger</div>
+    {% for d in g.disks %}
+    <div class="flex flex-wrap justify-between gap-2 border-b border-base-300/60 py-1.5 text-sm last:border-b-0">
+      <span><span class="font-mono text-xs">{{ d.key }}</span>{% if d.mount %} <span class="text-base-content/60">→ {{ d.mount }}</span>{% endif %}</span>
+      <span class="text-base-content/70">{{ d.size or '?' }} auf <span class="font-mono text-xs">{{ d.storage }}</span>{% if d.ssd %} · SSD{% endif %}{% if not d.backup %} · ohne Backup{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% if g.type == 'lxc' and g.disk_total %}<div class="mt-1 text-xs text-base-content/60">Root-Dateisystem: {{ g.disk_used | bytes }} von {{ g.disk_total | bytes }} belegt</div>{{ bar(g.disk_used, g.disk_total) }}{% endif %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Netzwerk</div>
+    {% for n in g.nics %}
+    <div class="border-b border-base-300/60 py-1.5 text-sm last:border-b-0">
+      <div class="flex flex-wrap justify-between gap-2">
+        <span class="font-medium">{{ n.name }} <span class="font-mono text-xs text-base-content/50">{{ n.key }}</span></span>
+        <span class="font-mono text-xs">{{ (n.ipv4 | join(', ')) or ('DHCP' if n.dhcp else '—') }}</span>
+      </div>
+      <div class="text-xs text-base-content/60">Bridge {{ n.bridge or '?' }}{% if n.vlan %} · VLAN {{ n.vlan }}{% endif %}{% if n.model %} · {{ n.model }}{% endif %}{% if n.mac %} · <span class="font-mono">{{ n.mac }}</span>{% endif %}{% if n.firewall %} · Firewall{% endif %}{% if n.rate %} · max. {{ n.rate }} MB/s{% endif %}</div>
+    </div>
+    {% endfor %}
+    {% if g.passthrough %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Durchgereichte Geräte</div>
+    {% for p in g.passthrough %}
+    <div class="flex flex-wrap justify-between gap-2 border-b border-base-300/60 py-1.5 text-sm last:border-b-0">
+      <span><span class="badge badge-ghost badge-xs">{{ p.category or p.kind }}</span> {{ p.name or p.device or ('Zuordnung „' ~ p.mapping ~ '“') }}</span>
+      <span class="font-mono text-xs text-base-content/60">{{ p.key }}{% if p.device and p.name %} · {{ p.device }}{% endif %}{% if p.primary_gpu %} · primäre GPU{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+    <div class="mt-3">
+      {{ row('Betriebssystem', g.os) }}
+      {{ row('Läuft seit', g.uptime | duration if g.uptime else None) }}
+      {{ row('Autostart', 'ja' if g.onboot else 'nein') }}
+      {% if g.type == 'lxc' %}{{ row('Unprivilegiert', 'ja' if g.unprivileged else 'nein') }}{% endif %}
+      {% if g.type == 'qemu' %}{{ row('Guest-Agent', 'aktiv' if g.agent else 'nicht erreichbar') }}{{ row('BIOS', g.bios) }}{% endif %}
+      {{ row('Netzwerk gesamt', ((g.netin | bytes) ~ ' empfangen · ' ~ (g.netout | bytes) ~ ' gesendet') if g.netin else None) }}
+      {{ row('Tags', g.tags | join(', ')) }}
+      {{ row('Proxmox', g.source ~ ' · Node ' ~ g.node) }}
+    </div>
+  </section>
+  {% endif %}
+
+  {# --- Container --- #}
+  {% if hw.container %}
+  {% set c = hw.container %}
+  <section class="subsection mb-0">
+    <h2 class="subsection-title">{{ icon('container', 'size-4 text-base-content/60') }}Container {{ c.name }}
+      <span class="ml-auto">{{ ui.dot_badge(c.status or '?', 'success' if c.status == 'running' else 'neutral') }}</span></h2>
+    {{ row('Image', c.image) }}
+    {{ row('Zustand', c.health) }}
+    {{ row('Neustart-Regel', c.restart) }}
+    {{ row('CPU-Limit', ('%g' | format(c.cpu_limit)) ~ ' Kerne' if c.cpu_limit else 'keins') }}
+    {{ row('RAM-Limit', c.memory_limit | bytes if c.memory_limit else 'keins') }}
+    {{ row('Environment', c.connection ~ ' · ' ~ c.environment) }}
+    <div class="mt-3 text-xs font-medium uppercase tracking-wide text-base-content/50">Netzwerke</div>
+    {% for n in c.networks %}<div class="flex justify-between gap-2 py-1 text-sm"><span>{{ n.name }}</span><span class="font-mono text-xs">{{ n.ip or '—' }}</span></div>
+    {% else %}<p class="text-sm text-base-content/60">{{ c.network_mode or '—' }}</p>{% endfor %}
+    <div class="mt-3 text-xs font-medium uppercase tracking-wide text-base-content/50">Ports</div>
+    <div class="flex flex-wrap gap-1.5 py-1">{% for p in c.ports %}<span class="badge badge-ghost badge-sm font-mono">{{ (p.host ~ ' → ') if p.host }}{{ p.container }}</span>{% else %}<span class="text-sm text-base-content/60">keine veröffentlicht</span>{% endfor %}</div>
+    {% if c.mounts %}
+    <div class="mt-3 text-xs font-medium uppercase tracking-wide text-base-content/50">Speicher</div>
+    {% for m in c.mounts %}<div class="truncate py-0.5 font-mono text-xs" title="{{ m.source }}"><span class="text-base-content/50">{{ m.type }}</span> {{ m.source }} → {{ m.target }}{% if not m.rw %} (nur lesen){% endif %}</div>{% endfor %}
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# --- Physischer Proxmox-Host --- #}
+  {% if hw.node %}
+  {% set n = hw.node %}
+  <section class="subsection mb-0">
+    <h2 class="subsection-title">{{ icon('server', 'size-4 text-base-content/60') }}{{ 'Physischer Host' if hw.guest else 'Server' }} · {{ n.name }}
+      <span class="ml-auto text-xs font-normal text-base-content/50">Proxmox {{ n.source }}</span></h2>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">Prozessor</div>
+        <div class="text-sm font-semibold">{{ n.cpu_model or '?' }}</div>
+        <div class="text-xs text-base-content/60">{{ n.cpu_sockets }} Sockel · {{ n.cpu_cores }} Kerne · {{ n.cpu_threads }} Threads{% if n.cpu_mhz %} · {{ n.cpu_mhz | int }} MHz{% endif %}</div>
+        {{ bar(n.cpu_usage, 1) }}
+      </div>
+      <div>
+        <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">Arbeitsspeicher</div>
+        <div class="text-lg font-semibold">{{ n.memory_total | bytes }}</div>
+        <div class="text-xs text-base-content/60">{{ n.memory_used | bytes }} belegt</div>
+        {{ bar(n.memory_used, n.memory_total) }}
+      </div>
+    </div>
+    {% if n.disks %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Festplatten</div>
+    {% for d in n.disks %}
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300/60 py-1.5 text-sm last:border-b-0">
+      <span><span class="font-medium">{{ d.model or d.device }}</span> <span class="font-mono text-xs text-base-content/50">{{ d.device }}</span></span>
+      <span class="flex flex-wrap items-center gap-2 text-xs text-base-content/70">
+        <span class="badge badge-ghost badge-xs uppercase">{{ d.type or '?' }}</span>{{ d.size | bytes }}
+        {% if d.used %}· {{ d.used }}{% endif %}
+        {% if d.wearout not in (none, 'N/A', '') %}· Verschleiß {{ 100 - (d.wearout | int) }} %{% endif %}
+        {% if d.temperature %}· {{ d.temperature }} °C{% endif %}
+        {% if d.power_on_hours %}· {{ '{:,}'.format(d.power_on_hours).replace(',', '.') }} Betriebsstunden{% endif %}
+        {% if d.written %}· {{ d.written }} geschrieben{% endif %}
+        {% if d.health %}{{ ui.dot_badge(d.health, 'success' if d.health in ('PASSED', 'OK') else 'warning') }}{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+    {% endif %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Netzwerkanschlüsse</div>
+    {% for nic in n.nics %}
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300/60 py-1.5 text-sm last:border-b-0">
+      <span class="flex items-center gap-2"><span class="link-dot" data-state="{{ 'ok' if nic.active else 'none' }}" title="{{ 'aktiv' if nic.active else 'inaktiv' }}"></span>
+        <span class="font-medium">{{ nic.name }}</span><span class="badge badge-ghost badge-xs">{{ {'eth': 'Netzwerkkarte', 'bridge': 'Bridge', 'bond': 'Bond', 'vlan': 'VLAN'}.get(nic.type, nic.type) }}</span></span>
+      <span class="text-xs text-base-content/70">{% if nic.ports %}Ports {{ nic.ports | join(', ') }}{% endif %}{% if nic.address %} · <span class="font-mono">{{ nic.address }}</span>{% endif %}{% if nic.comment %} · {{ nic.comment }}{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% if n.pci %}
+    {% set gpus = n.pci | selectattr('category', 'equalto', 'Grafik') | list %}
+    {% for gpu in gpus %}
+    <div class="mt-4 rounded-box border border-base-300 bg-base-100 px-3 py-2">
+      <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">Grafik</div>
+      <div class="text-sm font-semibold">{{ gpu.vendor }} {{ gpu.device }}</div>
+      <div class="text-xs text-base-content/60">{{ gpu.slot }}{% if gpu.subsystem %} · {{ gpu.subsystem }}{% endif %}{% if gpu.iommu is not none %} · IOMMU-Gruppe {{ gpu.iommu }}{% endif %}</div>
+    </div>
+    {% endfor %}
+    <details class="mt-3">
+      <summary class="cursor-pointer text-xs font-medium uppercase tracking-wide text-base-content/50">PCI-Geräte ({{ n.pci | length }})</summary>
+      {% for p in n.pci | sort(attribute='category') %}
+      <div class="flex flex-wrap justify-between gap-2 py-1 text-sm"><span><span class="badge badge-ghost badge-xs">{{ p.category }}</span> {{ p.vendor }} {{ p.device }}</span><span class="font-mono text-xs text-base-content/50">{{ p.slot }}</span></div>
+      {% endfor %}
+    </details>
+    {% endif %}
+    {% if n.usb %}
+    <details class="mt-2">
+      <summary class="cursor-pointer text-xs font-medium uppercase tracking-wide text-base-content/50">USB-Geräte ({{ n.usb | length }})</summary>
+      {% for u in n.usb %}<div class="flex justify-between gap-2 py-1 text-sm"><span>{{ u.name }}</span><span class="font-mono text-xs text-base-content/50">{{ u.id }}{% if u.speed %} · {{ u.speed }} Mbit/s{% endif %}</span></div>{% endfor %}
+    </details>
+    {% endif %}
+    <div class="mt-3">
+      {{ row('Boot-Modus', (n.boot_mode ~ (' · Secure Boot' if n.secure_boot else '')) if n.boot_mode else None) }}
+      {{ row('Root-Dateisystem', ((n.rootfs_used | bytes) ~ ' von ' ~ (n.rootfs_total | bytes)) if n.rootfs_total else None) }}
+      {{ row('Kernel', n.kernel) }}
+      {{ row('Proxmox VE', n.pve) }}
+      {{ row('Läuft seit', n.uptime | duration if n.uptime else None) }}
+      {{ row('Last (1/5/15 Min)', n.loadavg | join(' / ') if n.loadavg else None) }}
+    </div>
+    {% for e in n.errors %}<p class="hint">{{ e }}</p>{% endfor %}
+  </section>
+  {% endif %}
+
+  {# --- Docker-Container auf dieser Maschine --- #}
+  {% if hw.docker_containers %}
+  <section class="subsection mb-0">
+    <h2 class="subsection-title">{{ icon('container', 'size-4 text-base-content/60') }}Docker-Container auf dieser Maschine <span class="badge badge-ghost badge-sm">{{ hw.docker_containers | length }}</span></h2>
+    {% for c in hw.docker_containers %}
+    <div class="flex items-center justify-between gap-2 py-1 text-sm">
+      <span class="flex items-center gap-2"><span class="link-dot" data-state="{{ 'ok' if c.state == 'running' else 'none' }}"></span>{{ c.name }}</span>
+      <span class="truncate font-mono text-xs text-base-content/50">{{ c.image }}</span>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {# --- Per SSH ausgelesen --- #}
+  {% if hw.facts_target %}
+  {% set f = (hw.facts.facts if hw.facts else none) %}
+  <section class="subsection mb-0 {{ 'xl:col-span-2' if not (hw.guest or hw.node) }}">
+    <h2 class="subsection-title">{{ icon('square-terminal', 'size-4 text-base-content/60') }}Per SSH ausgelesen
+      {% if hw.facts_target.id != entry.id %}<span class="truncate text-xs font-normal text-base-content/50">{{ hw.facts_target.name }}</span>{% endif %}
+      {% if f %}<span class="ml-auto text-xs font-normal text-base-content/50">Stand {{ hw.facts.collected_at | dt }}</span>{% endif %}</h2>
+    {% if not f %}
+    <p class="text-sm text-base-content/70">
+      {% if hw.kind == 'server' %}Für einen eigenständigen Server ohne Proxmox ist SSH die einzige Quelle für die Hardware.{% else %}Liefert zusätzlich die Innenansicht: Betriebssystem, Dateisysteme, Temperaturen, Geräte.{% endif %}
+      Oben bei „Aktualisieren“ SSH-Zugangsdaten wählen.
+      {% if not hw.credentials %}Zuerst unter <a class="link" href="{{ u('/ansible/credentials') }}">Ansible → Zugangsdaten</a> welche anlegen.{% endif %}
+    </p>
+    {% else %}
+    {% set guest_view = f.virtualization_role == 'guest' %}
+    {% if guest_view %}<p class="hint mb-3 mt-0">Läuft virtualisiert ({{ f.virtualization }}) — Prozessor, Geräte und Festplatten unten sind die des Hosts.</p>{% endif %}
+
+    <div class="grid gap-x-6 sm:grid-cols-2">
+      <div>
+        <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">System</div>
+        {% if not guest_view %}
+        {{ row('Hersteller / Modell', ' '.join([f.vendor or '', f.product or '']).strip()) }}
+        {{ row('Mainboard', f.board) }}
+        {{ row('Gehäuse', ' '.join([f.chassis or '', ('(' ~ f.form_factor ~ ')') if f.form_factor else '']).strip()) }}
+        {{ row('BIOS', f.bios) }}
+        {{ row('Seriennummer', f.serial if f.serial and f.serial not in ('NA', 'Default string', 'To Be Filled By O.E.M.', '0') else None) }}
+        {% endif %}
+        {{ row('Betriebssystem', f.os) }}
+        {{ row('Kernel', f.kernel) }}
+        {{ row('Virtualisierung', (f.virtualization ~ ' (' ~ ('Gast' if guest_view else 'Host') ~ ')') if f.virtualization and f.virtualization != 'NA' else None) }}
+        {{ row('Läuft seit', f.uptime_seconds | duration if f.uptime_seconds else None) }}
+      </div>
+      <div>
+        <div class="text-xs font-medium uppercase tracking-wide text-base-content/50">Prozessor & Speicher</div>
+        {{ row('Prozessor', f.cpu_model) }}
+        {{ row('Kerne / Threads', (f.cpu_cores ~ ' / ' ~ f.cpu_threads) if f.cpu_cores and f.cpu_threads else (f.cpu_threads or None)) }}
+        {{ row('Sockel', f.cpu_sockets if f.cpu_sockets and f.cpu_sockets > 1 else None) }}
+        {{ row('Architektur', f.architecture) }}
+        {{ row('Arbeitsspeicher', ((f.memory_mb * 1048576) | bytes) if f.memory_mb else None) }}
+        {{ row('RAM-Steckplätze', ((f.memory_modules | length) ~ ' von ' ~ f.memory_slots ~ ' belegt') if f.memory_slots else None) }}
+        {{ row('Swap', ((f.swap_mb * 1048576) | bytes) if f.swap_mb else None) }}
+        {{ row('Gateway', f.gateway) }}
+      </div>
+    </div>
+
+    {% if f.memory_modules %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">RAM-Module</div>
+    {% for m in f.memory_modules %}
+    <div class="flex flex-wrap justify-between gap-2 border-b border-base-300/60 py-1.5 text-sm last:border-b-0">
+      <span><span class="font-medium">{{ m.size }}</span> {{ m.type or '' }} {{ m.form or '' }}{% if m.speed %} · {{ m.speed }}{% endif %}</span>
+      <span class="text-xs text-base-content/60">{{ m.manufacturer or '' }} {{ m.part or '' }}{% if m.slot %} · {{ m.slot }}{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% set pci_gpus = (f.pci or []) | selectattr('category', 'equalto', 'Grafik') | list %}
+    {% if f.gpus or pci_gpus %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Grafik</div>
+    {% for g in f.gpus %}
+    <div class="flex flex-wrap justify-between gap-2 py-1 text-sm"><span class="font-medium">{{ g.name }}</span>
+      <span class="text-xs text-base-content/60">{{ ((g.memory_mb | int) * 1048576) | bytes }} · Treiber {{ g.driver }} · {{ g.temperature }} °C · {{ g.utilization }} % Last</span></div>
+    {% endfor %}
+    {% if not f.gpus %}{% for g in pci_gpus %}<div class="flex justify-between gap-2 py-1 text-sm"><span class="font-medium">{{ g.vendor }} {{ g.device }}</span><span class="font-mono text-xs text-base-content/50">{{ g.slot }}</span></div>{% endfor %}{% endif %}
+    {% endif %}
+
+    {% set drives = f.drives or [] %}
+    {% if drives or f.disks %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Laufwerke</div>
+    {% for d in (drives or f.disks) %}
+    <div class="flex justify-between gap-2 py-1 text-sm"><span>{{ d.model or d.name }} <span class="font-mono text-xs text-base-content/50">{{ d.name }}</span></span>
+      <span class="text-xs text-base-content/70">{{ d.size }} · {{ (d.transport | upper) if d.transport else ('HDD' if d.rotational else 'SSD/NVMe') }}{% if d.transport and d.rotational %} · HDD{% endif %}{% if d.removable %} · wechselbar{% endif %}</span></div>
+    {% endfor %}
+    {% endif %}
+
+    {% if f.mounts %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Dateisysteme</div>
+    {% for m in f.mounts[:8] %}
+    <div class="py-1 text-sm">
+      <div class="flex justify-between gap-2"><span class="font-mono text-xs">{{ m.mount }}</span><span class="text-xs text-base-content/70">{{ (m.size - m.free) | bytes }} von {{ m.size | bytes }} · {{ m.fstype }}</span></div>
+      {{ bar(m.size - m.free, m.size) }}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if f.temperatures %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Temperaturen</div>
+    <div class="mt-1 flex flex-wrap gap-1.5">
+      {% for t in f.temperatures %}
+      <span class="badge badge-soft badge-sm {{ 'badge-error' if t.celsius >= 85 else ('badge-warning' if t.celsius >= 70 else 'badge-success') }}" title="{{ t.sensor }}">{{ t.sensor }}{{ (' ' ~ t.label) if t.label != t.sensor }}: {{ t.celsius | round | int }} °C</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if f.interfaces %}
+    <div class="mt-4 text-xs font-medium uppercase tracking-wide text-base-content/50">Netzwerkanschlüsse</div>
+    {% for i in f.interfaces %}
+    <div class="flex flex-wrap items-center justify-between gap-2 py-1 text-sm">
+      <span class="flex items-center gap-2"><span class="link-dot" data-state="{{ 'ok' if i.active else 'none' }}"></span><span class="font-medium">{{ i.name }}</span>{% if i.type %}<span class="badge badge-ghost badge-xs">{{ i.type }}</span>{% endif %}</span>
+      <span class="text-xs text-base-content/70">{% if i.speed %}<span style="color: {{ speed_color(i.speed) }}">{{ i.speed }} Mbit/s</span> · {% endif %}<span class="font-mono">{{ i.ipv4 or '—' }}</span>{% if i.mac %} · <span class="font-mono">{{ i.mac }}</span>{% endif %}{% if i.module %} · {{ i.module }}{% endif %}{% if i.bridge_ports %} · Ports {{ i.bridge_ports | join(', ') }}{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if f.pci %}
+    <details class="mt-3">
+      <summary class="cursor-pointer text-xs font-medium uppercase tracking-wide text-base-content/50">PCI-Geräte ({{ f.pci | length }})</summary>
+      {% for p in f.pci | sort(attribute='category') %}
+      <div class="flex flex-wrap justify-between gap-2 py-1 text-sm"><span><span class="badge badge-ghost badge-xs">{{ p.category }}</span> {{ p.vendor }} {{ p.device }}</span><span class="font-mono text-xs text-base-content/50">{{ p.slot }}</span></div>
+      {% endfor %}
+      {% if f.pci_unnamed %}<p class="hint">Gerätenamen fehlen — auf der Maschine <code>pciutils</code> installieren (<code>apt install pciutils</code>), dann neu auslesen.</p>{% endif %}
+    </details>
+    {% endif %}
+    {% if f.usb %}
+    <details class="mt-2">
+      <summary class="cursor-pointer text-xs font-medium uppercase tracking-wide text-base-content/50">USB-Geräte ({{ f.usb | length }})</summary>
+      {% for u in f.usb %}<div class="flex justify-between gap-2 py-1 text-sm"><span>{{ u.name }}</span><span class="font-mono text-xs text-base-content/50">{{ u.id }}</span></div>{% endfor %}
+    </details>
+    {% endif %}
+    {% if not guest_view and not f.memory_modules %}<p class="hint mt-3">RAM-Module (Typ, Takt, Hersteller) liest <code>dmidecode</code> — braucht root bzw. ein sudo-Passwort bei den Zugangsdaten.</p>{% endif %}
+    {% if f.extra_error %}<p class="hint mt-2">Zusatzangaben nicht lesbar: {{ f.extra_error }}</p>{% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endif %}

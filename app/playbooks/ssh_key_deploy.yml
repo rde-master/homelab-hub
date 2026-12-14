@@ -1,0 +1,65 @@
+# Eingebautes Playbook von Homelab Hub: trägt einen öffentlichen SSH-Schlüssel
+# in ~/.ssh/authorized_keys eines Benutzers ein (Standard: root). Danach kann
+# Homelab Hub sich mit Zugangsdaten der Art „SSH-Schlüssel“ anmelden — bei
+# Debian ist root-Login mit Schlüssel standardmäßig erlaubt
+# (PermitRootLogin prohibit-password). Steht PermitRootLogin auf „no“, wird es
+# per Datei in /etc/ssh/sshd_config.d auf „prohibit-password“ gesetzt
+# (Passwort-Login für root bleibt aus).
+#
+# Homelab Hub setzt beim Start:
+#   hub_public_key  der öffentliche Schlüssel (Pflicht)
+#   hub_key_user    Zielbenutzer (Standard: root)
+- name: SSH-Schlüssel hinterlegen
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    hub_key_user: root
+  tasks:
+    - name: Schlüssel vorhanden
+      ansible.builtin.assert:
+        that: hub_public_key is defined and hub_public_key is match("(ssh-|ecdsa-)")
+        fail_msg: "hub_public_key fehlt oder ist kein öffentlicher SSH-Schlüssel"
+        quiet: true
+
+    - name: Heimatverzeichnis des Benutzers
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ hub_key_user }}"
+
+    - name: Ordner ~/.ssh
+      ansible.builtin.file:
+        path: "{{ getent_passwd[hub_key_user][4] }}/.ssh"
+        state: directory
+        owner: "{{ hub_key_user }}"
+        mode: "0700"
+
+    - name: Schlüssel in authorized_keys
+      ansible.builtin.lineinfile:
+        path: "{{ getent_passwd[hub_key_user][4] }}/.ssh/authorized_keys"
+        line: "{{ hub_public_key }}"
+        create: true
+        owner: "{{ hub_key_user }}"
+        mode: "0600"
+
+    - name: Wirksame SSH-Einstellung für root
+      ansible.builtin.shell: "sshd -T 2>/dev/null | grep -i '^permitrootlogin' || true"
+      register: hub_permit
+      changed_when: false
+      when: hub_key_user == "root"
+
+    - name: Root-Login nur mit Schlüssel erlauben (stand auf „no“)
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/10-homelab-hub-root.conf
+        content: "# Von Homelab Hub: root nur mit SSH-Schlüssel\nPermitRootLogin prohibit-password\n"
+        mode: "0644"
+      register: hub_dropin
+      when: hub_key_user == "root" and (hub_permit.stdout | lower) is search("permitrootlogin no")
+
+    - name: SSH-Dienst neu laden
+      ansible.builtin.shell: "systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload"
+      when: hub_dropin is changed
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg: "Schlüssel für {{ hub_key_user }} hinterlegt{{ ' — PermitRootLogin auf prohibit-password gesetzt' if hub_dropin is changed else '' }}."

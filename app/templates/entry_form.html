@@ -1,0 +1,495 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Eintrag bearbeiten' if entry else 'Neuer Eintrag' }} — Homelab Hub{% endblock %}
+{% block content %}
+{% set is_service = entry_type == 'service' %}
+{% set ext = external is defined and external %}
+{% set tabs = entry_tabs(entry_type, ext, entry) %}
+{% set opts = (entry.options | fromjson) if entry and entry.options else {} %}
+{% call ui.header('Eintrag bearbeiten' if entry else 'Neuer Eintrag', sub=entry.name if entry else None) %}
+  {% if entry and open_url is defined and open_url %}
+  <a href="{{ open_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost">{{ icon('external-link') }}Öffnen</a>
+  {% endif %}
+  {% if entry and not is_service %}
+  <a href="{{ u(new_service_url(entry)) }}" class="btn btn-sm">{{ icon('plus') }}Dienst anlegen</a>
+  <a href="{{ u('/ansible/run?host=' ~ entry.id) }}" class="btn btn-sm btn-primary btn-soft">{{ icon('play') }}Playbook starten</a>
+  {% if wake is defined and wake %}
+  <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/wake') }}" onsubmit="return confirm('{{ entry.name }} jetzt aufwecken (Wake-on-LAN an {{ wake.mac }})?')">
+    <button type="submit" class="btn btn-sm" title="Wake-on-LAN an {{ wake.mac }} — {{ wake.origin }}">{{ icon('power') }}Aufwecken</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% if ext %}
+  <span class="badge badge-soft badge-accent gap-1.5">
+    {{ icon('external-link', 'size-3.5') }}{{ 'Externer Dienst' if is_service else 'Externe Maschine' }}
+  </span>
+  {% else %}
+  <span class="badge badge-soft {{ 'badge-success' if is_service else 'badge-primary' }} gap-1.5">
+    {{ icon('globe' if is_service else 'server', 'size-3.5') }}
+    {{ 'Dienst (Proxy Host)' if is_service else 'Maschine (DNS-Eintrag)' }}
+  </span>
+  {% endif %}
+  {% if entry %}{{ ui.enabled_badge(entry.enabled) }}{% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if entry and not is_service %}
+{% set host_services = services_on_host(entry) %}
+<div class="panel mb-4 max-w-5xl p-3 sm:px-5">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <span class="inline-flex items-center gap-1.5 text-sm font-medium">{{ icon('globe', 'size-4 text-base-content/60') }}Dienste auf dieser Maschine
+      <span class="badge badge-ghost badge-sm">{{ host_services | length }}</span></span>
+    {% for svc in host_services %}
+    <a href="{{ u('/entries/' ~ svc.id) }}" class="inline-flex items-center gap-1.5 rounded-md bg-base-200 px-2 py-1 text-sm hover:text-primary {{ 'opacity-60' if not svc.enabled }}"
+       title="{{ svc.scheme }}://{{ svc.target_address }}:{{ svc.target_port }}{{ ' · deaktiviert' if not svc.enabled }}">
+      <span class="status status-{{ 'success' if svc.enabled else 'neutral' }}"></span>{{ svc.name }}<span class="text-xs text-base-content/50">:{{ svc.target_port }}</span>
+    </a>
+    {% else %}
+    <span class="text-sm text-base-content/50">noch keiner</span>
+    {% endfor %}
+    <span class="ml-auto flex gap-1">
+      <a href="#dienste" class="btn btn-ghost btn-xs">Details</a>
+      <a href="{{ u(new_service_url(entry)) }}" class="btn btn-ghost btn-xs">{{ icon('plus', 'size-3.5') }}Dienst anlegen</a>
+    </span>
+  </div>
+</div>
+{% endif %}
+{% if not entry and from_host is defined and from_host %}
+{% call ui.alert('info', 'Dienst auf ' ~ from_host.name) %}
+  Die Zieladresse ist mit der Maschine vorbelegt (<span class="font-mono">{{ from_host.target_address or from_host.name }}</span>).
+  <a href="{{ u('/entries/' ~ from_host.id) }}#dienste" class="link">Zurück zur Maschine</a>
+{% endcall %}
+{% if host_docker is defined and host_docker and host_docker.dockhand %}
+<div class="panel mb-4 max-w-5xl">
+  <div class="panel-header">{{ icon('container', 'size-4 text-base-content/60') }}Docker-Container auf {{ from_host.name }} übernehmen
+    <span class="ml-2 text-xs font-normal text-base-content/50">Dockhand {{ host_docker.dockhand.label }}</span></div>
+  {% if host_docker.docker_error %}
+  <div class="p-4">{% call ui.alert('warning') %}{{ host_docker.docker_error }}{% endcall %}</div>
+  {% else %}
+  <div class="max-h-72 overflow-auto">
+    <table class="data-table">
+      <thead><tr><th>Container</th><th>Image</th><th>Port</th><th data-no-sort></th></tr></thead>
+      <tbody>
+      {% for c in host_docker.containers %}
+        <tr class="{{ 'opacity-60' if c.adopted }} {{ 'bg-primary/5' if c.container.id == selected_container }}">
+          <td class="font-medium">{{ c.name }}{% if c.container.state and c.container.state != 'running' %} <span class="badge badge-ghost badge-xs">{{ c.container.state }}</span>{% endif %}</td>
+          <td class="font-mono text-xs text-base-content/60">{{ c.container.image }}</td>
+          <td class="font-mono text-sm">{{ c.port or '—' }}</td>
+          <td><div class="flex justify-end">
+            {% if c.container.id == selected_container %}<span class="badge badge-primary badge-soft badge-sm">übernommen</span>
+            {% elif c.adopted %}<span class="text-xs text-base-content/50">schon als Dienst</span>
+            {% else %}<a href="{{ u(c.url) }}" class="btn btn-ghost btn-xs">{{ icon('import', 'size-3.5') }}übernehmen</a>{% endif %}
+          </div></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty-row">Keine Container in diesem Environment.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint px-4 pb-3">„übernehmen“ füllt Name, Port und die Dockhand-Verknüpfung unten aus — oder das Formular frei ausfüllen.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+<div class="panel max-w-5xl">
+  <div role="tablist" id="entry-tabs" class="tabs tabs-border flex-wrap border-b border-base-300 px-2"
+       {% if entry %}data-links-src="{{ u('/entries/' ~ entry.id ~ '/links') }}"{% endif %}>
+    {% for t in tabs %}
+    <button type="button" role="tab" class="tab flex-none gap-1.5 whitespace-nowrap {{ 'tab-active' if loop.first }}"
+            data-tab="{{ t.id }}" data-kind="{{ t.kind }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+            {% if t.link %}title="{{ t.label }}: {{ t.link.title }}"{% endif %}>
+      {{ icon(t.icon, 'size-4 opacity-60') }}{{ t.label }}
+      {% if t.link %}<span class="link-dot" data-link-dot data-state="{{ t.link.state }}" aria-label="{{ t.link.title }}"></span>{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+  {% if entry %}
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-base-300 bg-base-200/40 px-5 py-1.5 text-xs text-base-content/60">
+    <span class="flex items-center gap-1.5"><span class="link-dot" data-state="ok"></span>verknüpft</span>
+    <span class="flex items-center gap-1.5"><span class="link-dot" data-state="warn"></span>verknüpft, Handlungsbedarf</span>
+    <span class="flex items-center gap-1.5"><span class="link-dot" data-state="error"></span>Fehler / Verknüpfung ins Leere</span>
+    <span class="flex items-center gap-1.5"><span class="link-dot" data-state="none"></span>nicht verknüpft</span>
+    <span class="ml-auto hidden sm:inline">Details beim Darüberfahren</span>
+  </div>
+  {% endif %}
+
+  <div class="panel-body">
+  <form method="post" id="entry-form" action="{{ u('/entries/' ~ entry.id) if entry else u('/entries/new') }}">
+    <input type="hidden" name="type" value="{{ entry_type }}">
+    {% if ext %}<input type="hidden" name="external" value="1">{% endif %}
+    <input type="hidden" name="name_mode" value="{{ name_mode }}">
+    <input type="hidden" name="entry_tab" value="">
+    <input type="hidden" name="kuma_connection_id" value="{{ kuma_link.kuma_connection_id or '' }}">
+    <input type="hidden" name="kuma_monitor_id" value="{{ kuma_link.kuma_monitor_id or '' }}">
+    <input type="hidden" name="source_id" value="{{ source_link.source_id or '' }}">
+    <input type="hidden" name="source_ref" value="{{ source_link.source_ref or '' }}">
+
+    {# --- Allgemein ------------------------------------------------------ #}
+    <div data-tab-panel="allgemein">
+      <div class="field">
+        <label class="field-label" for="name">Name</label>
+        {% if name_mode == 'short' %}
+        <label class="input w-full font-mono">
+          {% if host_prefix %}<span class="label">{{ host_prefix }}</span>{% endif %}
+          <input type="text" id="name" name="name" value="{{ prefill_name }}" required>
+          {% if zone %}<span class="label">.{{ zone }}</span>{% endif %}
+        </label>
+        <p class="hint">Nur der kurze Name — Präfix und Zone aus den Einstellungen werden automatisch ergänzt.</p>
+        {% elif ext %}
+        <input type="text" class="input w-full font-mono" id="name" name="name" value="{{ prefill_name }}" required
+               placeholder="{{ 'status.example.com' if is_service else 'vps01.example.com' }}">
+        <p class="hint">
+          Vollständiger Hostname — auch außerhalb der verwalteten Zone. Externe Einträge werden nie in
+          NPM oder Pi-hole geschrieben, stehen aber allen anderen Integrationen (Uptime Kuma, Dashy, Termix,
+          Update-Dashboard) und der Topologie zur Verfügung.
+        </p>
+        {% else %}
+        <input type="text" class="input w-full font-mono" id="name" name="name" value="{{ prefill_name }}" required>
+        <p class="hint">
+          Vollqualifizierter Name. Passt er nicht mehr zu Präfix/Zone aus den aktuellen
+          Einstellungen, wird er hier unverändert bearbeitet statt automatisch zusammengesetzt.
+        </p>
+        {% endif %}
+      </div>
+
+      <label class="toggle-row mb-5">
+        <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if not entry or entry.enabled }}>
+        <span>aktiv <span class="text-base-content/50">— deaktivierte Einträge entfernt der nächste Lauf von allen Zielen</span></span>
+      </label>
+
+      {% if is_service %}
+      <div class="grid gap-x-5 md:grid-cols-[1fr_8rem_8rem]">
+        <div class="field">
+          <label class="field-label" for="target_address">{{ 'Läuft auf (IP oder Hostname, optional)' if ext else 'Ziel-Adresse (IP oder Hostname)' }}</label>
+          <input type="text" class="input w-full font-mono" id="target_address" name="target_address" value="{{ entry.target_address if entry else prefill_address }}" {{ '' if ext else 'required' }}>
+          {% if ext %}<p class="hint">Gibt es dazu eine Maschine in Homelab Hub (gleiche Adresse), hängt der Dienst in der Topologie daran.</p>{% endif %}
+        </div>
+        <div class="field">
+          <label class="field-label" for="target_port">Port{{ ' (optional)' if ext }}</label>
+          <input type="number" class="input w-full font-mono" id="target_port" name="target_port"
+                 value="{{ (entry.target_port or '') if entry else (prefill_port if ext else (prefill_port or default_port)) }}"
+                 {{ 'placeholder=Standard' if ext else 'required' }}>
+        </div>
+        <div class="field">
+          <label class="field-label" for="scheme">Schema</label>
+          <select class="select w-full" id="scheme" name="scheme">
+            <option value="http" {{ 'selected' if (entry.scheme if entry else default_scheme) == 'http' }}>http</option>
+            <option value="https" {{ 'selected' if (entry.scheme if entry else default_scheme) == 'https' }}>https</option>
+          </select>
+        </div>
+      </div>
+      {% else %}
+      <div class="field">
+        <label class="field-label" for="target_address">{{ 'IP-Adresse oder Hostname (optional)' if ext else 'IP-Adresse' }}</label>
+        <input type="text" class="input w-full font-mono md:w-80" id="target_address" name="target_address" value="{{ entry.target_address if entry else prefill_address }}" {{ '' if ext else 'required' }}>
+        {% if ext %}<p class="hint">Leer lassen, um den Namen selbst als Adresse zu verwenden (für Ping, SSH, Ansible).</p>{% endif %}
+      </div>
+      {% if not ext %}
+      <div class="field">
+        <label class="field-label" for="wol_mac">MAC-Adresse für Wake-on-LAN (optional)</label>
+        <input type="text" class="input w-full font-mono md:w-80" id="wol_mac" name="wol_mac" value="{{ opts.wol_mac or '' }}" maxlength="17"
+               placeholder="{{ wake.mac if wake is defined and wake and not opts.wol_mac else 'aa:bb:cc:dd:ee:ff' }}">
+        <p class="hint">
+          {% if wake is defined and wake and not opts.wol_mac %}Erkannt: <span class="font-mono">{{ wake.mac }}</span> ({{ wake.origin }}) — nur eintragen, wenn eine andere gelten soll.
+          {% else %}Damit lässt sich die Maschine über „Aufwecken“ starten. Leer lassen, wenn UniFi die Maschine kennt — dann nimmt der Hub die Adresse von dort.{% endif %}
+          Der Hub muss im selben Netz stehen wie die Maschine.
+        </p>
+      </div>
+      {% endif %}
+      {% endif %}
+
+      {% if is_service and not entry %}
+      <div class="field">
+        <label class="field-label" for="github_repo">GitHub-Repository (optional)</label>
+        <input type="text" class="input w-full font-mono md:w-[32rem]" id="github_repo" name="github_repo"
+               value="{{ prefill_github | default('') }}" placeholder="https://github.com/besitzer/name">
+        <p class="hint">Liegt der Quelltext des Dienstes auf GitHub, sieht Homelab Hub dort regelmäßig nach neuen Versionen
+          und meldet sie als Update. Später im Reiter „GitHub“ zu ändern.</p>
+      </div>
+      {% endif %}
+
+      <div class="field">
+        <label class="field-label" for="note">Notiz</label>
+        <textarea class="textarea w-full" id="note" name="note" rows="3">{{ (entry.note or '') if entry else prefill_note }}</textarea>
+      </div>
+
+      {% if entry %}
+      <p class="hint">
+        Angelegt {{ entry.created_at | dt }} · zuletzt geändert {{ entry.updated_at | dt }}
+      </p>
+      {% endif %}
+    </div>
+
+    {# --- Proxy (NPM) ---------------------------------------------------- #}
+    {% if is_service and not ext %}
+    <div data-tab-panel="proxy" class="hidden">
+      <section class="subsection">
+        <h2 class="subsection-title">{{ icon('shield-check', 'size-4 text-base-content/60') }}Optionen des Proxy Hosts</h2>
+        <div class="mb-4 grid grid-cols-2 gap-x-4 sm:grid-cols-3">
+          {% for key, label, default in [
+            ('websockets', 'Websockets', False),
+            ('block_exploits', 'Block Exploits', True),
+            ('http2', 'HTTP/2', True),
+            ('hsts', 'HSTS', False),
+            ('force_ssl', 'Force SSL', False),
+          ] %}
+          <label class="toggle-row">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" id="{{ key }}" name="{{ key }}" {{ 'checked' if opts.get(key, default) }}>
+            <span>{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="certificate_domain">SSL-Zertifikat</label>
+          <select class="select w-full" id="certificate_domain" name="certificate_domain">
+            <option value="" {{ 'selected' if not opts.certificate_domain }}>Automatisch (empfohlen)</option>
+            {% for c in certificate_choices %}
+            <option value="{{ c.key }}" {{ 'selected' if opts.certificate_domain == c.key }}>
+              {{ c.label }} ({{ c.targets | join(', ') }})
+            </option>
+            {% endfor %}
+          </select>
+          <p class="hint">
+            Automatisch sucht je Ziel das passende Zertifikat selbst (exakter Treffer vor
+            Wildcard) — für die meisten Fälle richtig. Eine feste Auswahl bindet den Eintrag
+            stattdessen an genau dieses Zertifikat (über seine Domainnamen erkannt, nicht über
+            die je Instanz unterschiedliche interne ID). Fehlt es auf einem Ziel, wird dort
+            wie gewohnt nichts angelegt und eine Warnung protokolliert.
+            {% if not certificate_choices %}Aktuell sind über keines der aktiven NPM-Ziele
+            Zertifikate abrufbar.{% endif %}
+          </p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="advanced_config">Advanced Config</label>
+          <textarea class="textarea w-full font-mono text-xs" id="advanced_config" name="advanced_config" rows="5">{{ opts.advanced_config or '' }}</textarea>
+          <p class="hint">Wird unverändert als „Custom Nginx Configuration“ in den Proxy Host übernommen.</p>
+        </div>
+      </section>
+
+      <section class="subsection">
+        <h2 class="subsection-title">{{ icon('crosshair', 'size-4 text-base-content/60') }}NPM-Ziele</h2>
+        {% for t in relevant_targets if t.kind == 'npm' %}
+        <label class="toggle-row">
+          <input type="checkbox" class="toggle toggle-primary toggle-sm" id="target_{{ t.id }}" name="target_{{ t.id }}" {{ 'checked' if t.id not in excluded_ids }}>
+          <span>{{ t.label }} {% if not t.enabled %}<span class="text-base-content/50">(Ziel deaktiviert)</span>{% endif %}</span>
+        </label>
+        {% else %}
+        <p class="hint">Noch kein NPM-Ziel angelegt.</p>
+        {% endfor %}
+        <p class="hint">Ausgeschaltete Ziele bekommen diesen Proxy Host nicht; ein vorhandener wird beim nächsten Lauf entfernt.</p>
+      </section>
+    </div>
+    <input type="hidden" name="dockhand_connection_id" value="{{ prefill_dockhand_connection_id }}">
+    <input type="hidden" name="dockhand_container_id" value="{{ prefill_dockhand_container_id }}">
+    <input type="hidden" name="dockhand_container_name" value="{{ prefill_dockhand_container_name | default('') }}">
+    <input type="hidden" name="dockhand_environment_id" value="{{ prefill_dockhand_environment_id | default('') }}">
+    {% endif %}
+
+    {# --- DNS (Pi-hole) -------------------------------------------------- #}
+    {% if not ext %}
+    <div data-tab-panel="dns" class="hidden">
+      <section class="subsection">
+        <h2 class="subsection-title">{{ icon('network', 'size-4 text-base-content/60') }}DNS-Eintrag</h2>
+        {% if is_service %}
+        <label class="toggle-row mb-3">
+          <input type="checkbox" class="toggle toggle-primary toggle-sm" id="explicit_dns" name="explicit_dns" {{ 'checked' if entry and entry.explicit_dns }}>
+          <span>zusätzlichen DNS-Eintrag anlegen</span>
+        </label>
+        <p class="hint">
+          Normalerweise deckt der Wildcard-Eintrag der Zone den Dienst bereits ab und der Name zeigt auf den
+          Proxy. Mit dieser Option schreibt Homelab Hub zusätzlich einen eigenen Eintrag
+          <code>{{ entry.name if entry else '…' }} → {{ (entry.target_address if entry else '') or 'Ziel-Adresse' }}</code>
+          in die Pi-hole-Ziele — nötig, wenn der Name direkt (ohne Proxy) auf den Dienst zeigen soll.
+        </p>
+        {% else %}
+        <p class="text-sm">
+          Homelab Hub schreibt für diese Maschine den Eintrag
+          <code class="font-mono">{{ entry.name if entry else '…' }} → {{ (entry.target_address if entry else '') or 'IP-Adresse' }}</code>
+          in die ausgewählten Pi-hole-Ziele. Name und Adresse werden im Reiter „Allgemein“ gepflegt.
+        </p>
+        {% endif %}
+      </section>
+
+      <section class="subsection">
+        <h2 class="subsection-title">{{ icon('crosshair', 'size-4 text-base-content/60') }}Pi-hole-Ziele</h2>
+        {% for t in relevant_targets if t.kind == 'pihole' %}
+        <label class="toggle-row">
+          <input type="checkbox" class="toggle toggle-primary toggle-sm" id="target_{{ t.id }}" name="target_{{ t.id }}" {{ 'checked' if t.id not in excluded_ids }}>
+          <span>{{ t.label }} {% if not t.enabled %}<span class="text-base-content/50">(Ziel deaktiviert)</span>{% endif %}</span>
+        </label>
+        {% else %}
+        <p class="hint">Noch kein Pi-hole-Ziel angelegt.</p>
+        {% endfor %}
+        {% if is_service %}<p class="hint">Wirken nur, wenn oben „zusätzlicher DNS-Eintrag“ aktiv ist.</p>{% endif %}
+      </section>
+    </div>
+    {% endif %}
+
+    {# --- Docker & Proxmox (Maschinen) ---------------------------------- #}
+    {% if not is_service %}
+    <div data-tab-panel="docker" class="hidden">
+      <div class="grid gap-x-5 lg:grid-cols-2">
+        <section class="subsection">
+          <h2 class="subsection-title">{{ icon('container', 'size-4 text-base-content/60') }}Docker</h2>
+          <label class="toggle-row mb-3">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" id="docker_enabled" name="docker_enabled" {{ 'checked' if docker_key }}>
+            <span>Läuft Docker auf dieser Maschine</span>
+          </label>
+          <div class="field">
+            <label class="field-label" for="docker_environment">Dockhand-Environment</label>
+            <select class="select w-full" id="docker_environment" name="docker_environment" {{ 'disabled' if not dockhand_environment_choices }}>
+              <option value="">— auswählen —</option>
+              {% for c in dockhand_environment_choices %}
+              <option value="{{ c.key }}" {{ 'selected' if docker_key == c.key }}>{{ c.label }}</option>
+              {% endfor %}
+            </select>
+            <p class="hint">
+              {% if dockhand_environment_choices %}
+              Nur wirksam, wenn oben aktiviert. Container dieser Maschine lassen sich danach unter
+              „Dockhand → Durchsuchen“ als Dienste übernehmen, inklusive Update-Anzeige.
+              {% else %}
+              Noch keine Dockhand-Verbindung erreichbar — unter „Dockhand“ zuerst eine anlegen.
+              {% endif %}
+            </p>
+          </div>
+          {% if entry %}
+          <div class="mt-2 rounded-lg border border-base-300 p-3">
+            <div class="mb-2 text-sm font-medium">Einrichten per Ansible</div>
+            <div class="flex flex-wrap gap-2">
+              <a href="{{ u('/entries/' ~ entry.id ~ '/setup/docker') }}" class="btn btn-sm">{{ icon('container', 'size-3.5') }}Docker installieren</a>
+              <a href="{{ u('/entries/' ~ entry.id ~ '/setup/hawser') }}" class="btn btn-sm">{{ icon('play', 'size-3.5') }}Hawser installieren &amp; in Dockhand anlegen</a>
+            </div>
+            <p class="hint">Welche Playbooks dafür laufen, steht unter <a href="{{ u('/ansible/playbooks') }}" class="link">Ansible → Playbooks</a>.</p>
+          </div>
+          {% endif %}
+        </section>
+
+        <section class="subsection">
+          <h2 class="subsection-title">{{ icon('server', 'size-4 text-base-content/60') }}Proxmox</h2>
+          <div class="field">
+            <label class="field-label" for="proxmox_node">Läuft auf Proxmox-Node</label>
+            <select class="select w-full" id="proxmox_node" name="proxmox_node" {{ 'disabled' if not proxmox_node_choices }}>
+              <option value="">— keine Zuordnung —</option>
+              {% for c in proxmox_node_choices %}
+              <option value="{{ c.key }}" {{ 'selected' if proxmox_key == c.key }}>{{ c.label }}</option>
+              {% endfor %}
+            </select>
+            <p class="hint">
+              {% if proxmox_node_choices %}
+              Wird bei der Übernahme aus „Integrationen → Proxmox“ automatisch gesetzt, lässt sich hier
+              aber auch nachträglich oder für von Hand angelegte Einträge zuordnen. Erscheint in der
+              Topologie als eigener Knoten.
+              {% else %}
+              Noch keine Proxmox-Quelle erreichbar — unter „Integrationen → Proxmox“ zuerst eine anlegen.
+              {% endif %}
+            </p>
+          </div>
+          {% if source_link %}
+          <p class="hint">Aus einer Quelle übernommen (Kennung <code>{{ source_link.source_ref }}</code>) — bleibt auch nach einer Umbenennung zugeordnet.</p>
+          {% endif %}
+        </section>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/external' if ext else '/') }}" class="btn btn-ghost">Abbrechen</a>
+      {% if entry %}
+      <button type="submit" formaction="{{ u('/entries/' ~ entry.id ~ '/delete') }}"
+              onclick="return confirm('Eintrag wirklich löschen? Er wird auch von allen Zielen entfernt.')"
+              class="btn btn-ghost text-error ml-auto" formnovalidate>{{ icon('trash-2') }}Löschen</button>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if entry %}
+  {# --- Nachgeladene Reiter der Integrationen ---------------------------- #}
+  {% for t in tabs if t.kind == 'lazy' %}
+  <div data-tab-panel="{{ t.id }}" data-src="{{ u('/entries/' ~ entry.id ~ '/tab/' ~ t.id) }}" class="hidden"></div>
+  {% endfor %}
+
+  {% if not is_service %}
+  <div data-tab-panel="ansible" class="hidden">
+    <div class="mb-6 rounded-lg border border-base-300 p-4">
+      <h2 class="subsection-title">{{ icon('key-round', 'size-4 text-base-content/60') }}Zugang einrichten</h2>
+      <p class="mb-3 text-sm text-base-content/70">Debian erlaubt root per SSH nur mit Schlüssel. Drei Wege:
+        <b>1.</b> normaler Benutzer + Become „su“ in den <a href="{{ u('/ansible/credentials') }}" class="link">Zugangsdaten</a> (geht sofort),
+        <b>2.</b> SSH-Schlüssel hinterlegen, <b>3.</b> nur LXC: root-Passwort-Login über den Proxmox-Host freischalten.</p>
+      <div class="flex flex-wrap gap-2">
+        <a href="{{ u('/entries/' ~ entry.id ~ '/setup/sudo') }}" class="btn btn-sm">{{ icon('shield-check', 'size-3.5') }}sudo installieren</a>
+        <a href="{{ u('/entries/' ~ entry.id ~ '/setup/sshkey') }}" class="btn btn-sm">{{ icon('key-round', 'size-3.5') }}SSH-Schlüssel hinterlegen</a>
+        <a href="{{ u('/entries/' ~ entry.id ~ '/setup/rootssh') }}" class="btn btn-sm">{{ icon('server', 'size-3.5') }}Root-SSH freischalten (LXC)</a>
+      </div>
+    </div>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <h2 class="subsection-title mb-0">{{ icon('play', 'size-4 text-base-content/60') }}Ansible-Historie</h2>
+      <a href="{{ u('/ansible/run?host=' ~ entry.id) }}" class="btn btn-primary btn-sm">{{ icon('play') }}Playbook starten</a>
+    </div>
+    {% set runs = ansible_runs %}
+    {% set table_id = 'host-ansible-runs' %}
+    {% include "_ansible_runs_table.html" %}
+    <p class="hint mt-3">Zeitgesteuerte Läufe für diese Maschine unter <a class="link" href="{{ u('/ansible/schedules') }}">Ansible → Zeitpläne</a>.</p>
+  </div>
+  {% endif %}
+
+  <div data-tab-panel="verlauf" class="hidden">
+    {% if not ext %}
+    <h2 class="subsection-title">{{ icon('refresh-cw', 'size-4 text-base-content/60') }}Letzte Abgleich-Aktionen</h2>
+    <div class="mb-6 overflow-x-auto rounded-box border border-base-300">
+      <table class="data-table">
+        <thead><tr><th>Zeit</th><th>Lauf</th><th>Aktion</th><th>Status</th><th>Details</th></tr></thead>
+        <tbody>
+        {% for a in entry_actions %}
+          <tr>
+            <td class="whitespace-nowrap text-xs">{{ a.created_at | dt }}</td>
+            <td><a class="link text-xs" href="{{ u('/runs/' ~ a.run_id) }}">#{{ a.run_id }}</a>{% if a.dry_run %} <span class="badge badge-ghost badge-xs">Probelauf</span>{% endif %}</td>
+            <td class="font-mono text-xs">{{ a.action }}</td>
+            <td>{{ ui.action_status_badge(a.status) }}</td>
+            <td class="text-xs text-base-content/70">{{ a.detail }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty-row">Noch keine Abgleich-Aktionen für diesen Eintrag.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <h2 class="subsection-title">{{ icon('scroll-text', 'size-4 text-base-content/60') }}Änderungen und Ereignisse</h2>
+    <div class="overflow-x-auto rounded-box border border-base-300">
+      <table class="data-table">
+        <thead><tr><th>Zeit</th><th>Bereich</th><th>Ereignis</th><th>Benutzer</th><th>Details</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          <tr>
+            <td class="whitespace-nowrap text-xs">{{ h.ts | dt }}</td>
+            <td class="text-xs">{{ h.category }}</td>
+            <td class="font-mono text-xs">{{ h.event }}</td>
+            <td class="text-xs">{{ h.actor or '—' }}</td>
+            <td class="text-xs text-base-content/70">
+              {% for k, v in h.detail.items() if v not in (None, '', [], {}) %}<span class="mr-2"><span class="text-base-content/50">{{ k }}:</span>
+              {% if v is mapping %}{% for k2, v2 in v.items() %}{{ k2 }} = {{ v2 }}{{ ', ' if not loop.last }}{% endfor %}
+              {%- elif v is iterable and v is not string %}{{ v | join(', ') }}
+              {%- else %}{{ v }}{% endif %}</span>{% endfor %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty-row">Keine Ereignisse zu diesem Eintrag im Audit-Log.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="hint mt-3">Vollständiges Protokoll unter <a class="link" href="{{ u('/audit') }}">Audit</a>.</p>
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+<template id="entry-tab-loading">
+  <div class="flex items-center gap-2 py-10 text-sm text-base-content/60"><span class="loading loading-spinner loading-sm"></span>Wird abgefragt …</div>
+</template>
+<script src="{{ asset('entry_tabs.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Snapshots — Dockhand-Backup — Homelab Hub{% endblock %}
+{% set base = '/backup/dockhand/' ~ connection.id %}
+{% block content %}
+{% call ui.header('Snapshots' ~ (' von „' ~ config.target ~ '“' if config else ' in „' ~ destination.name ~ '“'),
+                  'Durchsuchen, vergleichen, löschen und wiederherstellen.', sub=connection.label ~ ' · Ziel ' ~ (destination.name or destination.id)) %}
+  {% if config %}
+  <form method="post" action="{{ u(base ~ '/configs/' ~ config.id ~ '/run') }}" onsubmit="return confirm('{{ config.target }} jetzt sichern?')">
+    <input type="hidden" name="label" value="{{ config.target }}">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('play') }}Jetzt sichern</button>
+  </form>
+  {% endif %}
+  <a href="{{ u(base) }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Zurück</a>
+{% endcall %}
+{{ ui.flash(msg, page_error) }}
+{% if error %}{% call ui.alert('warning', 'Snapshots nicht abrufbar') %}{{ error }}{% endcall %}{% endif %}
+
+<form method="post" action="{{ u(base ~ '/snapshots/delete') }}" id="snapshot-form"
+      onsubmit="return confirm('Ausgewählte Snapshots endgültig löschen (restic forget --prune)?')">
+  <input type="hidden" name="destination_id" value="{{ destination.id }}">
+  <input type="hidden" name="next" value="{{ request.url.path }}?{{ request.url.query }}">
+  <div class="panel">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+      <div class="font-semibold">Snapshots <span class="badge badge-ghost badge-sm ml-1">{{ snapshots | length }}</span></div>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" formaction="{{ u(base ~ '/snapshots/diff') }}" formmethod="get" class="btn btn-ghost btn-sm"
+                onclick="this.form.onsubmit = null;" title="genau zwei ankreuzen">{{ icon('shuffle', 'size-3.5') }}Vergleichen</button>
+        <button type="submit" class="btn btn-error btn-soft btn-sm">{{ icon('trash-2', 'size-3.5') }}Ausgewählte löschen</button>
+      </div>
+    </div>
+    <input type="hidden" name="destination" value="{{ destination.id }}" form="snapshot-form">
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead><tr><th></th><th>Zeit</th><th>ID</th><th>Größe</th><th>Tags</th><th>Host</th><th></th></tr></thead>
+        <tbody>
+        {% for s in snapshots %}
+          <tr>
+            <td><input type="checkbox" class="checkbox checkbox-sm" name="snapshot" value="{{ s.id }}" aria-label="Snapshot {{ s.short }} auswählen"></td>
+            <td class="whitespace-nowrap text-sm">{{ s.time | dt if s.time else '—' }}</td>
+            <td class="font-mono text-xs" title="{{ s.id }}">{{ s.short }}</td>
+            <td class="text-sm tabular-nums">{{ s.size | bytes if s.size else '—' }}</td>
+            <td class="max-w-xs text-xs">{% for t in s.tags %}<span class="badge badge-ghost badge-xs mr-1">{{ t }}</span>{% endfor %}</td>
+            <td class="text-xs">{{ s.host }}</td>
+            <td><div class="flex justify-end gap-1">
+              <a class="btn btn-ghost btn-xs" href="{{ u(base ~ '/snapshots/' ~ s.id ~ '/browse?' ~ {'destination': destination.id, 'config': config.id if config else ''} | urlencode) }}">{{ icon('search', 'size-3.5') }}durchsuchen</a>
+              <a class="btn btn-primary btn-soft btn-xs" href="{{ u(base ~ '/restore?' ~ {'destination': destination.id, 'snapshot': s.id, 'config': config.id if config else ''} | urlencode) }}">{{ icon('rotate-ccw', 'size-3.5') }}wiederherstellen</a>
+            </div></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty-row">Keine Snapshots{{ ' — noch nie gesichert' if config }}.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</form>
+{% if snapshots and snapshots[0].raw %}
+<details class="mt-4"><summary class="cursor-pointer text-xs text-base-content/50">Rohdaten des neuesten Snapshots (wie Dockhand sie liefert)</summary>
+  <pre class="ansible-output mt-2">{{ snapshots[0].raw | tojson(indent=2) }}</pre></details>
+{% endif %}
+{% endblock %}

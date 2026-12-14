@@ -1,0 +1,81 @@
+{# Bausteine der Backup-Überwachung. Klassen ausgeschrieben, damit Tailwind sie findet. #}
+{% set state_variant = {'ok': 'success', 'warn': 'warning', 'error': 'error', 'none': 'neutral'} %}
+{% set state_text = {'ok': 'gesichert', 'warn': 'Warnung', 'error': 'Fehler', 'none': 'ohne Backup'} %}
+{% set state_soft = {'ok': 'bg-success/10 text-success', 'warn': 'bg-warning/15 text-warning',
+                     'error': 'bg-error/10 text-error', 'none': 'bg-base-200 text-base-content/60'} %}
+{% set state_icon = {'ok': 'circle-check', 'warn': 'triangle-alert', 'error': 'circle-alert', 'none': 'archive'} %}
+
+{% macro state_badge(state, title=None) -%}
+<span title="{{ title or '' }}">{{ ui.dot_badge(state_text[state], state_variant[state]) }}</span>
+{%- endmacro %}
+
+{% macro age(hours) -%}
+{% if hours is none %}<span class="text-base-content/40">nie</span>
+{% elif hours < 1 %}vor {{ (hours * 60) | round | int }} Min
+{% elif hours < 48 %}vor {{ hours | round | int }} Std
+{% else %}vor {{ (hours / 24) | round | int }} Tagen{% endif %}
+{%- endmacro %}
+
+{% macro days_strip(days, state='ok') -%}
+<div class="flex items-end gap-0.5" aria-label="Sicherungen der letzten {{ days | length }} Tage">
+  {% for d in days %}
+  <span class="block h-4 w-1.5 rounded-sm {{ ('bg-success' if state != 'error' else 'bg-success/60') if d.count else 'bg-base-300' }}"
+        title="{{ d.weekday }} {{ d.date }}: {{ d.count }} Sicherung{{ 'en' if d.count != 1 }}"></span>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro usage_bar(used, total) -%}
+{% if used is not none and total %}
+{% set ratio = used / total %}
+<div class="h-2 w-full overflow-hidden rounded-full bg-base-200">
+  <div class="h-full rounded-full {{ 'bg-error' if ratio > 0.9 else ('bg-warning' if ratio > 0.8 else 'bg-success') }}" style="width: {{ '%.1f' | format([ratio, 1] | min * 100) }}%"></div>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro selection(job) -%}
+{% if job.selection == 'all' %}alle Gäste{% if job.node %} auf {{ job.node }}{% endif %}{% if job.exclude %} <span class="text-base-content/50">außer {{ job.exclude | join(', ') }}</span>{% endif %}
+{% elif job.selection == 'pool' %}Pool <span class="font-mono">{{ job.pool }}</span>
+{% else %}VM-IDs <span class="font-mono">{{ job.vmids | join(', ') }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro task_status(t) -%}
+{% if t.status == 'OK' %}{{ ui.dot_badge('OK', 'success') }}
+{% elif t.status == 'läuft' %}{{ ui.dot_badge('läuft', 'info') }}
+{% elif t.status and t.status.startswith('WARNINGS') %}<span title="{{ t.status }}">{{ ui.dot_badge('Warnungen', 'warning') }}</span>
+{% else %}<span title="{{ t.status }}">{{ ui.dot_badge('fehlgeschlagen', 'error') }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro guest_name(g) -%}
+{% if g.entry %}<a href="{{ u('/entries/' ~ g.entry.id) }}#backup" class="font-medium hover:text-primary">{{ g.name or g.entry.name }}</a>
+{% else %}<span class="font-medium">{{ g.name or ('VM ' ~ g.vmid) }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro refresh_button(next_url, label='Jetzt aktualisieren', size='btn-sm') -%}
+<form method="post" action="{{ u('/backup/refresh') }}" data-progress="Backup-Stand aktualisieren">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  <button type="submit" class="btn {{ size }}">{{ icon('refresh-cw', 'size-3.5') }}{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro tasks_table(tasks, show_node=True) -%}
+<div class="overflow-x-auto">
+  <table class="data-table">
+    <thead><tr><th>Start</th>{% if show_node %}<th>Node</th>{% endif %}<th>Gast</th><th>Dauer</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for t in tasks %}
+      <tr>
+        <td class="tabular-nums text-sm">{{ t.start | unix }}</td>
+        {% if show_node %}<td class="text-sm">{{ t.node }}</td>{% endif %}
+        <td class="font-mono text-xs">{{ t.vmid or 'Job (mehrere)' }}{% if t.failed %} <span class="text-error">· fehlgeschlagen: {{ t.failed | join(', ') }}</span>{% endif %}</td>
+        <td class="text-sm text-base-content/70">{% if t.end and t.start %}{{ (t.end - t.start) | duration }}{% endif %}</td>
+        <td>{{ task_status(t) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="empty-row">Keine Backup-Tasks gefunden.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}

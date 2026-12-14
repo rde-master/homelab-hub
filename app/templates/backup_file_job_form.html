@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% set editing = job and job.id %}
+{% block title %}{{ 'Datei-Backup bearbeiten' if editing else 'Datei-Backup anlegen' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Job bearbeiten' if editing else 'Datei-Backup anlegen', 'Welche Ordner einer Maschine wann auf welches Share gespiegelt werden.') }}
+{{ ui.flash(None, error) }}
+{% if not rclone %}{% call ui.alert('warning') %}rclone wurde nicht gefunden — speichern geht, laufen erst mit rclone (im Docker-Image enthalten).{% endcall %}{% endif %}
+{% if not shares or not credentials %}
+{% call ui.alert('info') %}
+  Zuerst {% if not shares %}ein <a href="{{ u('/backup/files/shares/new') }}" class="link">Netzwerk-Share</a>{% endif %}{% if not shares and not credentials %} und {% endif %}{% if not credentials %}<a href="{{ u('/ansible/credentials/new') }}" class="link">Zugangsdaten</a>{% endif %} anlegen.
+{% endcall %}
+{% endif %}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <form method="post" action="{{ u('/backup/files/jobs') }}" class="panel panel-body">
+    <input type="hidden" name="id" value="{{ job.id or '' }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Name</span>
+        <input type="text" class="input w-full" name="name" maxlength="80" required value="{{ job.name or '' }}"></label>
+      <label class="field"><span class="field-label">Maschine</span>
+        <select class="select w-full" name="entry_id" required>
+          <option value="">— wählen —</option>
+          {% for h in hosts %}<option value="{{ h.id }}" {{ 'selected' if job.entry_id == h.id }}>{{ h.name }}{{ ' (' ~ h.target_address ~ ')' if h.target_address and h.target_address != h.name }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span class="field-label">Zugangsdaten (SSH)</span>
+        <select class="select w-full" name="credential_id" required>
+          <option value="">— wählen —</option>
+          {% for c in credentials %}<option value="{{ c.id }}" {{ 'selected' if job.credential_id == c.id }}>{{ c.label }} ({{ c.username }})</option>{% endfor %}
+        </select>
+        <span class="hint">Aus <a class="link" href="{{ u('/ansible/credentials') }}">Ansible → Zugangsdaten</a>; Passwort oder SSH-Schlüssel.</span></label>
+      <label class="field"><span class="field-label">SSH-Port</span>
+        <input type="number" class="input w-full" name="ssh_port" min="1" max="65535" value="{{ job.ssh_port or 22 }}"></label>
+    </div>
+
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Ordner auf der Maschine <span class="text-xs font-normal text-base-content/50">(einer je Zeile)</span></span>
+        <textarea class="textarea w-full font-mono text-sm" name="paths" rows="5" placeholder="/etc&#10;/home&#10;/opt/stacks">{{ job.paths | join('\n') }}</textarea></label>
+      <label class="field"><span class="field-label">Ausnehmen <span class="text-xs font-normal text-base-content/50">(rclone-Muster, eines je Zeile)</span></span>
+        <textarea class="textarea w-full font-mono text-sm" name="excludes" rows="5" placeholder="*.tmp&#10;node_modules/**">{{ job.excludes | join('\n') }}</textarea>
+        <span class="hint"><code>*</code> innerhalb eines Ordners, <code>**</code> über Ordner hinweg, z.B. <code>/cache/**</code> nur ab dem gesicherten Ordner.</span></label>
+    </div>
+
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Ziel-Share</span>
+        <select class="select w-full" name="share_id" required>
+          <option value="">— wählen —</option>
+          {% for s in shares %}<option value="{{ s.id }}" {{ 'selected' if job.share_id == s.id }}>{{ s.label }} ({{ s.kind | upper }})</option>{% endfor %}
+        </select></label>
+      <label class="field"><span class="field-label">Zielordner im Share</span>
+        <input type="text" class="input w-full font-mono" name="target_dir" value="{{ job.target_dir or '' }}" placeholder="leer = Kurzname der Maschine">
+        <span class="hint">Darin entstehen <code>current/</code> und <code>versions/</code>.</span></label>
+      <div class="field">
+        <label class="field-label" for="cron">Zeitplan (Cron: Minute Stunde Tag Monat Wochentag)</label>
+        <input type="text" class="input w-full font-mono" id="cron" name="cron" value="{{ job.cron or '' }}" placeholder="leer = nur von Hand">
+        <p class="hint">{% for expr, name in presets %}<a href="#" class="link" onclick="document.getElementById('cron').value='{{ expr }}'; return false;">{{ name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+      </div>
+      <label class="field"><span class="field-label">Versionen behalten (Tage)</span>
+        <input type="number" class="input w-full" name="keep_days" min="0" max="3650" value="{{ job.keep_days if job.keep_days is not none else 30 }}">
+        <span class="hint">So lange bleiben überschriebene und gelöschte Dateien in <code>versions/</code>. 0 = für immer.</span></label>
+      <label class="field"><span class="field-label">Bandbreite begrenzen <span class="text-xs font-normal text-base-content/50">(optional)</span></span>
+        <input type="text" class="input w-full font-mono" name="bwlimit" value="{{ job.bwlimit or '' }}" placeholder="z.B. 20M oder 08:00,2M 23:00,off"></label>
+    </div>
+
+    <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="use_sudo" {{ 'checked' if job.use_sudo }}>
+      <span>Als root lesen (<code>sudo -n</code> startet den SFTP-Server) — für Dateien, die der Benutzer nicht lesen darf. Braucht sudo <b>ohne Passwort</b>.</span></label>
+    <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="skip_links" {{ 'checked' if job.skip_links }}>
+      <span>Symbolische Links überspringen (sonst wird ihr Ziel gesichert)</span></label>
+    <label class="toggle-row"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="enabled" {{ 'checked' if job.enabled is not defined or job.enabled }}><span>aktiv (Zeitplan läuft)</span></label>
+
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u(next or '/backup/files') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+  <aside class="space-y-4">
+    {% if editing %}
+    <div class="panel">
+      <div class="panel-header">Aktionen</div>
+      <div class="space-y-1 p-4">
+        <form method="post" action="{{ u('/backup/files/jobs/' ~ job.id ~ '/run') }}" onsubmit="return confirm('Job jetzt ausführen?')">
+          <button type="submit" class="btn btn-sm btn-ghost w-full justify-start">{{ icon('play') }}Jetzt sichern</button>
+        </form>
+        <form method="post" action="{{ u('/backup/files/jobs/' ~ job.id ~ '/run') }}">
+          <input type="hidden" name="dry_run" value="1">
+          <button type="submit" class="btn btn-sm btn-ghost w-full justify-start">{{ icon('search') }}Probelauf (schreibt nichts)</button>
+        </form>
+        <form method="post" action="{{ u('/backup/files/jobs/' ~ job.id ~ '/test') }}" data-progress="Verbindung prüfen">
+          <button type="submit" class="btn btn-sm btn-ghost w-full justify-start">{{ icon('shield-check') }}Quelle testen</button>
+        </form>
+        <form method="post" action="{{ u('/backup/files/jobs/' ~ job.id ~ '/delete') }}" onsubmit="return confirm('Job löschen? Die gesicherten Dateien auf dem Share bleiben.')">
+          <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+    <div class="panel">
+      <div class="panel-header">Gut zu wissen</div>
+      <div class="space-y-2 p-4 text-sm leading-relaxed text-base-content/70">
+        <p>Der erste Lauf kopiert alles, danach nur Neues und Geändertes (Größe oder Änderungszeit).</p>
+        <p>Was auf der Maschine gelöscht wird, verschwindet aus <code>current/</code> und landet in <code>versions/&lt;Datum&gt;/</code>.</p>
+        <p>Datenbanken besser vorher als Dump sichern (z.B. per Ansible-Zeitplan) — eine laufende Datenbankdatei ist oft nicht konsistent.</p>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

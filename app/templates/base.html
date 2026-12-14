@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Homelab Hub{% endblock %}</title>
+<link rel="icon" href="{{ asset('icons/favicon.ico') }}" sizes="48x48">
+<link rel="icon" href="{{ asset('icons/logo.svg') }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+<link rel="manifest" href="{{ asset('icons/manifest.webmanifest') }}">
+<meta name="theme-color" content="#5155eb">
+<meta name="apple-mobile-web-app-title" content="Homelab Hub">
+<link rel="preload" href="{{ u('/static/fonts/inter-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ asset('css/app.css') }}">
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("domainhub-theme"); } catch (e) {}
+  if (saved === "dark" || saved === "light") {
+    document.documentElement.setAttribute("data-theme", saved);
+  }
+})();
+</script>
+{% block head %}{% endblock %}
+</head>
+<body class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+{% if user %}
+{# Seitenleiste: Gruppen nach Aufgabe — (Kennung, Titel, anfangs offen, Punkte).
+   Punkt: (Pfad, Name, Icon, Kurzbeschreibung für den Tooltip). #}
+{% set nav = [
+  ('heimnetz', 'Heimnetz', true, [
+    ('/', 'Übersicht', 'layout-dashboard', 'Das Heimnetz als 3D-Karte'),
+    ('/attention', 'Handlungsbedarf', 'triangle-alert', 'Alles, was Aufmerksamkeit braucht'),
+    ('/list', 'Liste', 'list', 'Alle Maschinen und Dienste als Tabelle'),
+    ('/topology', 'Topologie', 'waypoints', 'Wer hängt woran'),
+    ('/ipam', 'IP-Adressen', 'network', 'Netze, Bereiche, Belegung'),
+    ('/devices', 'Geräte im Netz', 'wifi', 'Was UniFi sieht — neue Geräte abhaken'),
+    ('/external', 'Extern', 'external-link', 'Dienste und Maschinen außerhalb des eigenen Netzes'),
+  ]),
+  ('betrieb', 'Betrieb', true, [
+    ('/backup', 'Backup', 'archive', 'Laufen die Sicherungen?'),
+    ('/backup/files', 'Datei-Backup', 'folder', 'Ordner der Maschinen auf ein Netzwerk-Share spiegeln'),
+    ('/backup/dockhand', 'Dockhand-Backup', 'container', 'Volumes und Stacks sichern und wiederherstellen'),
+    ('/backup/history', 'Backup-Historie', 'history', 'Jeder Sicherungslauf mit vollständigem Log'),
+    ('/snapshots', 'Snapshots', 'camera', 'Gibt es regelmäßig Snapshots? Zeitpläne'),
+    ('/notifications', 'Benachrichtigungen', 'bell', 'Wege, Anlässe und regelmäßige Statusmeldungen'),
+    ('/ansible', 'Ansible', 'play', 'Playbooks, Läufe, Zeitpläne'),
+    ('/pihole', 'Pi-hole-Sync', 'shield-check', 'Blocklisten und Einstellungen vom Master auf die Replikas'),
+  ]),
+  ('abgleich', 'DNS & Proxy', true, [
+    ('/targets', 'Ziele', 'crosshair', 'NPM und Pi-hole, in die der Hub schreibt'),
+    ('/runs', 'Läufe', 'activity', 'Was der Abgleich getan hat'),
+    ('/adopt', 'Übernahme', 'import', 'Vorhandene Einträge der Ziele in den Hub holen'),
+    ('/unmanaged', 'Nicht im Hub', 'circle-alert', 'Was auf den Zielen liegt, aber nicht verwaltet wird'),
+  ]),
+  ('integrationen', 'Integrationen', false, [
+    ('/sources/proxmox', 'Proxmox', 'server', 'Gäste, Hardware, Backups'),
+    ('/sources/unifi', 'UniFi', 'wifi', 'Clients und Netzwerk-Weg'),
+    ('/dockhand', 'Dockhand', 'container', 'Docker-Container und ihre Image-Updates'),
+    ('/dashboards', 'Update-Dashboard', 'package-check', 'Paket-Updates der Maschinen'),
+    ('/uptimekuma', 'Uptime Kuma', 'heart-pulse', 'Monitore und ihr Status'),
+    ('/termix', 'Termix', 'square-terminal', 'SSH-Hosts'),
+    ('/dashy', 'Dashy', 'layout-grid', 'Startseite mit Links'),
+    ('/homeassistant', 'Home Assistant', 'house', 'Sensoren und Benachrichtigungen'),
+    ('/pushover', 'Pushover', 'bell', 'Benachrichtigungen aufs Handy'),
+    ('/widgets', 'iOS-Widgets', 'smartphone', 'Der Stand des Heimnetzes auf dem iPhone'),
+  ]),
+] %}
+{# „System“ steht fest am unteren Rand, zählt aber für Brotkrumen und aktiven Punkt mit. #}
+{% set system_nav = [
+  ('/whatsnew', 'Was ist neu', 'sparkles', 'Neuerungen je Version'),
+  ('/audit', 'Protokoll', 'scroll-text', 'Wer hat wann was geändert'),
+  ('/settings', 'Einstellungen', 'settings', 'Zone, Zeitplan, Zugang'),
+] %}
+{% set path = request.url.path %}
+{# Aktiver Menüpunkt: längster passender Pfad-Präfix. Einträge sind der
+   Liste zugeordnet, Quellen-Detailseiten ihrer Art (über kind). #}
+{% set ns = namespace(group=None, gid=None, label=None, href=None) %}
+{% for gid, group, _open, items in nav + [('system', 'System', true, system_nav)] %}
+  {% for href, label, _ic, _hint in items %}
+    {% set matches = (path == href) if href == '/' else (path == href or path.startswith(href ~ '/')) %}
+    {% if href == '/list' and path.startswith('/entries') and not (entry is defined and entry and entry.external) and not (external is defined and external) %}{% set matches = true %}{% endif %}
+    {% if href == '/external' and path.startswith('/entries') and ((entry is defined and entry and entry.external) or (external is defined and external)) %}{% set matches = true %}{% endif %}
+    {% if href.startswith('/sources/') and path.startswith('/sources/') and kind is defined and kind and href == '/sources/' ~ kind %}{% set matches = true %}{% endif %}
+    {% if href.startswith('/sources/') and source is defined and source and href == '/sources/' ~ source.kind %}{% set matches = true %}{% endif %}
+    {# Seiten ohne eigenen Menüpunkt gehören zu dem, von dem aus man sie erreicht #}
+    {% if href == '/attention' and path.startswith('/updates/assign') %}{% set matches = true %}{% endif %}
+    {% if href == '/settings' and path.startswith('/selftest') %}{% set matches = true %}{% endif %}
+    {% if href == '/backup/history' and path.startswith('/backup/runs') %}{% set matches = true %}{% endif %}
+    {% if matches and (ns.href is none or href | length > ns.href | length) %}
+      {% set ns.group = group %}{% set ns.gid = gid %}{% set ns.label = label %}{% set ns.href = href %}
+    {% endif %}
+  {% endfor %}
+{% endfor %}
+
+<div class="drawer lg:drawer-open">
+  <input id="nav-drawer" type="checkbox" class="drawer-toggle">
+
+  <div class="drawer-content flex min-h-screen flex-col">
+    <header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-base-300 bg-base-100/80 px-4 backdrop-blur-md lg:px-8">
+      <label for="nav-drawer" class="btn btn-square btn-ghost btn-sm lg:hidden" aria-label="Menü öffnen">
+        {{ icon('menu', 'size-5') }}
+      </label>
+      <nav class="flex min-w-0 flex-1 items-center gap-1.5 text-sm" aria-label="Brotkrumen">
+        {% if ns.group %}
+        <span class="hidden text-base-content/50 sm:inline">{{ ns.group }}</span>
+        <span class="hidden text-base-content/30 sm:inline">{{ icon('chevron-right', 'size-3.5') }}</span>
+        <a href="{{ u(ns.href) }}" class="truncate font-medium hover:text-primary">{{ ns.label }}</a>
+        {% endif %}
+      </nav>
+      <button type="button" class="btn btn-ghost btn-sm gap-2 font-normal text-base-content/60" data-search-open
+              title="Suchen (Strg+K)" aria-label="Suchen">
+        {{ icon('search', 'size-4') }}<span class="hidden sm:inline">Suchen</span>
+        <kbd class="hidden rounded border border-base-300 px-1.5 text-[0.65rem] leading-5 md:inline">Strg K</kbd>
+      </button>
+      <button type="button" class="btn btn-square btn-ghost btn-sm theme-toggle" onclick="domainhubToggleTheme()"
+              title="Farbschema umschalten" aria-label="Farbschema umschalten">
+        <span class="icon-moon">{{ icon('moon', 'size-[1.1rem]') }}</span>
+        <span class="icon-sun">{{ icon('sun', 'size-[1.1rem]') }}</span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-4 py-6 lg:px-8 lg:py-8">
+      <div class="mx-auto w-full max-w-7xl">
+{% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <div class="drawer-side z-40">
+    <label for="nav-drawer" class="drawer-overlay" aria-label="Menü schließen"></label>
+    <aside class="flex h-dvh w-64 flex-col border-r border-base-300 bg-base-100">
+      <a href="{{ u('/') }}" class="flex h-14 shrink-0 items-center gap-2.5 border-b border-base-300 px-5">
+        <img src="{{ asset('icons/logo.svg') }}" alt="" class="size-8 shrink-0 rounded-lg shadow-sm" width="32" height="32">
+        <span class="flex flex-col leading-tight">
+          <span class="text-[0.95rem] font-semibold tracking-tight">Homelab Hub</span>
+          <span class="text-[0.7rem] text-base-content/50"{% if app_build %} title="Build {{ app_build }}"{% endif %}>Version {{ app_version }}</span>
+        </span>
+      </a>
+
+      {# Gruppen lassen sich einklappen (gemerkt im Browser); die Gruppe der aktuellen Seite ist immer offen. #}
+      {% set badges = nav_badges() %}
+      <nav class="nav-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2" id="side-nav" aria-label="Hauptmenü">
+        {% for gid, group, open, items in nav %}
+        <details class="nav-group" data-nav-group="{{ gid }}" {{ 'data-nav-current' if ns.gid == gid }} {{ 'open' if open or ns.gid == gid }}>
+          <summary class="nav-group-title">
+            <span>{{ group }}</span>
+            <span class="nav-group-count">{{ items | length }}</span>
+            {{ icon('chevron-right', 'nav-group-chevron size-3.5') }}
+          </summary>
+          <ul class="menu w-full gap-0.5 p-0 pb-1">
+            {% for href, label, ic, hint in items %}
+            <li>
+              {% set nb = badges.get(href) %}
+              <a href="{{ u(href) }}" class="gap-3 rounded-lg py-[0.4rem] {{ 'menu-active' if ns.href == href }}" title="{{ nb.title if nb else hint }}"{% if ns.href == href %} aria-current="page"{% endif %}>
+                {{ icon(ic, 'size-[1.05rem] opacity-80') }}{{ label }}
+                {% if nb %}<span class="nav-badge nav-badge-{{ nb.tone }}{{ ' nav-badge-dot' if not nb.text }}">{{ nb.text }}</span>{% endif %}
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endfor %}
+      </nav>
+      <script>
+      // Gemerkten Zustand der Gruppen sofort anwenden (vor dem ersten Zeichnen, sonst springt das Menü).
+      (function () {
+        var KEY = "domainhub-nav", saved = {};
+        try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
+        var groups = document.querySelectorAll("#side-nav details[data-nav-group]");
+        Array.prototype.forEach.call(groups, function (d) {
+          var id = d.getAttribute("data-nav-group");
+          if (d.hasAttribute("data-nav-current")) d.open = true;
+          else if (typeof saved[id] === "boolean") d.open = saved[id];
+          d.addEventListener("toggle", function () {
+            saved[id] = d.open;
+            try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+          });
+        });
+        // Aktiven Punkt ins Bild holen — erst wenn die ganze Seitenleiste steht (der Fuß fehlt hier noch).
+        document.addEventListener("DOMContentLoaded", function () {
+          var nav = document.getElementById("side-nav"), current = nav && nav.querySelector("a.menu-active");
+          if (!current) return;
+          var box = nav.getBoundingClientRect(), item = current.getBoundingClientRect();
+          if (item.top < box.top || item.bottom > box.bottom) {
+            nav.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+          }
+        });
+      })();
+      </script>
+
+      <div class="shrink-0 border-t border-base-300 p-3">
+        <ul class="menu w-full gap-0.5 p-0">
+          {% for href, label, ic, hint in system_nav %}
+          <li>
+            <a href="{{ u(href) }}" class="gap-3 rounded-lg py-[0.4rem] {{ 'menu-active' if ns.href == href }}" title="{{ hint }}"{% if ns.href == href %} aria-current="page"{% endif %}>
+              {{ icon(ic, 'size-[1.05rem] opacity-80') }}{{ label }}
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="mt-2 flex items-center gap-3 rounded-lg px-3 py-2">
+          <div class="grid size-8 place-items-center rounded-full bg-base-300 text-xs font-semibold uppercase">
+            {{ user.username[:1] }}
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-sm font-medium">{{ user.username }}</div>
+            <div class="text-xs text-base-content/50">Administrator</div>
+          </div>
+          <form method="post" action="{{ u('/logout') }}">
+            <button type="submit" class="btn btn-square btn-ghost btn-sm" title="Abmelden" aria-label="Abmelden">
+              {{ icon('log-out', 'size-4') }}
+            </button>
+          </form>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+{# Suche über alles (Strg+K), siehe static/search.js #}
+<dialog id="cmdk" class="cmdk" data-index="{{ u('/search/index.json') }}" data-prefix="{{ u('') }}" aria-label="Suchen">
+  <div class="cmdk-box">
+    <label class="cmdk-input">
+      {{ icon('search', 'size-4 opacity-60') }}
+      <input type="search" id="cmdk-q" placeholder="Maschine, Dienst, Container, Seite …" autocomplete="off" spellcheck="false"
+             aria-controls="cmdk-list" aria-label="Suchbegriff">
+      <kbd class="rounded border border-base-300 px-1.5 text-[0.65rem] leading-5 text-base-content/50">Esc</kbd>
+    </label>
+    <ul id="cmdk-list" class="cmdk-list" role="listbox"></ul>
+    <div class="cmdk-foot"><span>↑ ↓ wählen</span><span>↵ öffnen</span><span class="ml-auto" id="cmdk-count"></span></div>
+  </div>
+</dialog>
+<script src="{{ asset('search.js') }}" defer></script>
+{# Was ist neu: geht nach einem Update einmalig auf (app/whatsnew.py); Schließen merkt es am Benutzer. #}
+{% set news = whatsnew_popup(user) if request.url.path != '/whatsnew' else none %}
+{% if news %}
+<dialog id="whatsnew" class="modal" data-seen="{{ u('/whatsnew/seen') }}" aria-labelledby="whatsnew-title">
+  <div class="modal-box max-w-2xl p-0">
+    <div class="flex items-start gap-3 border-b border-base-300 px-6 py-4">
+      <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{{ icon('sparkles', 'size-5') }}</span>
+      <div class="min-w-0 flex-1">
+        <h2 id="whatsnew-title" class="text-lg font-semibold tracking-tight">Was ist neu</h2>
+        <p class="text-sm text-base-content/60">Homelab Hub läuft jetzt in Version {{ app_version }}.</p>
+      </div>
+      <form method="dialog"><button class="btn btn-square btn-ghost btn-sm" aria-label="Schließen">{{ icon('x', 'size-4') }}</button></form>
+    </div>
+    <div class="max-h-[60vh] overflow-y-auto px-6 py-4">
+      {% for r in news.releases %}
+      <section class="{{ 'mt-5 border-t border-base-300 pt-4' if not loop.first }}">
+        <h3 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+          {{ r.title }}<span class="font-mono text-xs font-normal text-base-content/50">{{ r.version }}</span>
+        </h3>
+        <ul class="mt-2 space-y-2.5">
+          {% for i in r['items'] %}
+          <li class="flex gap-3">
+            <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-base-200 text-base-content/70">{{ icon(i.icon, 'size-4') }}</span>
+            <div class="min-w-0 text-sm">
+              {% if i.href %}<a href="{{ u(i.href) }}" class="font-medium hover:text-primary" data-whatsnew-go>{{ i.title }}</a>
+              {% else %}<span class="font-medium">{{ i.title }}</span>{% endif %}
+              <p class="text-base-content/65">{{ i.text }}</p>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endfor %}
+    </div>
+    <div class="flex flex-wrap items-center gap-2 border-t border-base-300 px-6 py-3">
+      <a href="{{ u('/whatsnew') }}" class="link link-hover text-sm text-base-content/70">
+        {{ 'Alle Neuerungen' if not news.more else 'Und ' ~ news.more ~ ' weitere Version' ~ ('en' if news.more != 1 else '') ~ ' — alle Neuerungen' }}</a>
+      <form method="dialog" class="ml-auto"><button class="btn btn-primary btn-sm" autofocus>{{ icon('check') }}Verstanden</button></form>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button aria-label="Schließen">schließen</button></form>
+</dialog>
+<script>
+(function () {
+  var box = document.getElementById("whatsnew");
+  if (!box || !box.showModal) return;
+  function seen() {
+    try { fetch(box.getAttribute("data-seen"), { method: "POST", credentials: "same-origin", keepalive: true }); } catch (e) {}
+  }
+  box.addEventListener("close", seen);
+  // ein Link im Fenster führt weg von der Seite: vorher abhaken, sonst ginge es dort gleich wieder auf
+  Array.prototype.forEach.call(box.querySelectorAll("[data-whatsnew-go]"), function (a) { a.addEventListener("click", seen); });
+  box.showModal();
+})();
+</script>
+{% endif %}
+{% else %}
+<main class="min-h-screen">
+{% block bare_content %}{% endblock %}
+</main>
+{% endif %}
+<script src="{{ asset('tables.js') }}"></script>
+{# Fortschritt der Aktualisieren-Knöpfe (data-progress), siehe static/progress.js und app/progress.py #}
+{% if user %}<script src="{{ asset('progress.js') }}" data-prefix="{{ u('') }}"></script>{% endif %}
+<script>
+function domainhubIsDark() {
+  var t = document.documentElement.getAttribute("data-theme");
+  if (t) return t === "dark";
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+// Knöpfe mit data-copy="…" (ui.copy): Text in die Zwischenablage. Ohne HTTPS gibt es
+// navigator.clipboard nicht — dann über ein unsichtbares Textfeld.
+document.addEventListener("click", function (e) {
+  var btn = e.target.closest ? e.target.closest("[data-copy]") : null;
+  if (!btn) return;
+  var text = btn.getAttribute("data-copy");
+  function done(ok) {
+    var old = btn.textContent;
+    btn.textContent = ok ? "kopiert ✓" : "nicht kopiert";
+    setTimeout(function () { btn.textContent = old; }, 1600);
+  }
+  function fallback() {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+    area.remove();
+    done(ok);
+  }
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+  } else {
+    fallback();
+  }
+});
+function domainhubToggleTheme() {
+  var next = domainhubIsDark() ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("domainhub-theme", next); } catch (e) {}
+}
+</script>
+</body>
+</html>

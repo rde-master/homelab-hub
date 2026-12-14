@@ -1,0 +1,46 @@
+# Beispiel für den Betrieb mit einem fertig gebauten Image aus einer eigenen Registry.
+# Kopieren nach compose.yml (oder docker-compose.yml) und anpassen.
+#
+#   cp compose.example.yml compose.yml
+#   echo "SECRET_KEY=$(openssl rand -hex 32)" > .env
+#   docker compose up -d
+#   docker compose logs homelab-hub | grep Passwort    # Erststart-Passwort für „admin“
+#
+# Die Adresse unter `image:` auf die eigene Registry setzen. Zum Selbstbauen statt Image
+# aus der Registry: `image:` durch `build: .` ersetzen (siehe docker-compose.yml im Repository).
+
+services:
+  homelab-hub:
+    image: registry.example.com/homelab-hub:latest
+    container_name: homelab-hub
+    restart: unless-stopped
+    ports:
+      # Adresse:Port auf dem Host. 127.0.0.1 nur lokal (z. B. hinter einem Reverse Proxy),
+      # eine LAN-IP oder 0.0.0.0 für direkten Zugriff.
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    volumes:
+      # Datenbank, Ansible-Checkouts der Playbooks und Protokoll. Unbedingt sichern.
+      # Die Rechte richtet der Container beim Start selbst (Anwendung läuft als UID 1000).
+      - ./data:/data
+      # Datei-Backup auf ein NFS-Share: Docker hängt es ein (Volume unten), der Hub schreibt nach /mnt/backup.
+      # SMB braucht das nicht — rclone schreibt direkt auf die Freigabe.
+      # - backup_nas:/mnt/backup
+    environment:
+      # Pflicht. Daraus wird der Schlüssel für alle gespeicherten Zugangsdaten
+      # (API-Tokens, Passwörter) abgeleitet — nach dem ersten Start NICHT mehr ändern,
+      # sonst lassen sich die gespeicherten Zugangsdaten nicht mehr entschlüsseln.
+      # Erzeugen mit: openssl rand -hex 32
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY in .env setzen}
+      - TZ=${TZ:-Europe/Berlin}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # Nur hinter einem pfadbasierten Reverse Proxy (z. B. https://host/homelab), sonst leer lassen:
+      # - URL_PREFIX=/homelab
+
+# Nur für Datei-Backups auf ein NFS-Share (siehe oben):
+# volumes:
+#   backup_nas:
+#     driver: local
+#     driver_opts:
+#       type: nfs
+#       o: "addr=nas.int.example,rw,nfsvers=4.1"
+#       device: ":/volume1/backup"

@@ -1,0 +1,41 @@
+# Eingebautes Playbook von Homelab Hub: installiert sudo und nimmt den
+# Ansible-Benutzer in die sudo-Gruppe auf (Debian/Ubuntu: „sudo“,
+# RHEL/Fedora: „wheel“). Für ein frisches Debian ohne sudo mit Zugangsdaten
+# „normaler Benutzer + Become su (root-Passwort)“ starten; danach geht auch
+# Become über sudo.
+#
+# Variablen (optional):
+#   hub_sudo_user   Benutzer für die sudo-Gruppe (Standard: der Ansible-Benutzer)
+#   hub_sudo_nopasswd  true = sudo ohne Passwort (Datei in /etc/sudoers.d)
+- name: sudo installieren
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    hub_sudo_user: "{{ ansible_user | default('') }}"
+    hub_sudo_nopasswd: false
+    hub_sudo_group: "{{ 'wheel' if ansible_os_family == 'RedHat' else 'sudo' }}"
+  tasks:
+    - name: sudo installieren
+      ansible.builtin.package:
+        name: sudo
+        state: present
+
+    - name: Benutzer in die sudo-Gruppe
+      ansible.builtin.user:
+        name: "{{ hub_sudo_user }}"
+        groups: "{{ hub_sudo_group }}"
+        append: true
+      when: hub_sudo_user not in ["", "root"]
+
+    - name: sudo ohne Passwort
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/90-homelab-hub-{{ hub_sudo_user }}"
+        content: "{{ hub_sudo_user }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+        mode: "0440"
+        validate: "visudo -cf %s"
+      when: hub_sudo_nopasswd | bool and hub_sudo_user not in ["", "root"]
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg: "sudo ist installiert{{ '; ' ~ hub_sudo_user ~ ' ist in der Gruppe ' ~ hub_sudo_group if hub_sudo_user not in ['', 'root'] else '' }}. Ab dem nächsten Login wirksam."

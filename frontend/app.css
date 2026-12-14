@@ -1,0 +1,1932 @@
+/* Quelle für app/static/css/app.css — Tailwind CSS v4 + daisyUI 5.
+ * Nach Änderungen an Templates oder hier: frontend/build.sh ausführen.
+ * Das Ergebnis wird mit eingecheckt, damit Betrieb und Docker-Image
+ * weder Node noch einen Build-Schritt brauchen.
+ */
+@import "tailwindcss";
+
+@source "../app/templates";
+@source "../app/static/*.js";
+/* Klassen, die Templates dynamisch zusammensetzen (z.B. badge-{{ variant }}
+   in _ui.html) — findet der Scanner nicht von selbst. */
+@source inline("{badge,status}-{success,warning,error,info,neutral,primary}");
+@source inline("{alert,text}-{success,warning,error,info}");
+
+/* Nur die tatsächlich genutzten daisyUI-Bausteine — sonst landen alle
+   (~60 Komponenten) im CSS. Neue Komponente im Template? Hier ergänzen. */
+@plugin "./daisyui.mjs" {
+  themes: false;
+  logs: false;
+  include: properties, rootcolor, rootscrollgutter, rootscrolllock, scrollbar, svg,
+    alert, badge, button, divider, drawer, input, label, link, loading, menu, modal,
+    select, status, tab, table, textarea, toggle, tooltip, radio, checkbox, radius, fileinput;
+}
+
+@plugin "./daisyui-theme.mjs" {
+  name: "light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(98.4% 0.003 264);
+  --color-base-300: oklch(93.2% 0.006 264);
+  --color-base-content: oklch(21% 0.028 264);
+  --color-primary: oklch(54% 0.22 275);
+  --color-primary-content: oklch(98% 0.01 275);
+  --color-secondary: oklch(58% 0.2 300);
+  --color-secondary-content: oklch(98% 0.01 300);
+  --color-accent: oklch(70% 0.14 190);
+  --color-accent-content: oklch(20% 0.04 190);
+  --color-neutral: oklch(27% 0.02 264);
+  --color-neutral-content: oklch(97% 0.005 264);
+  --color-info: oklch(62% 0.17 245);
+  --color-info-content: oklch(98% 0.01 245);
+  --color-success: oklch(64% 0.15 158);
+  --color-success-content: oklch(98% 0.02 158);
+  --color-warning: oklch(76% 0.16 70);
+  --color-warning-content: oklch(26% 0.06 70);
+  --color-error: oklch(60% 0.21 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "./daisyui-theme.mjs" {
+  name: "dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(20.5% 0.012 264);
+  --color-base-200: oklch(16.5% 0.01 264);
+  --color-base-300: oklch(27.5% 0.014 264);
+  --color-base-content: oklch(93% 0.008 264);
+  --color-primary: oklch(66% 0.19 275);
+  --color-primary-content: oklch(99% 0.005 275);
+  --color-secondary: oklch(68% 0.18 300);
+  --color-secondary-content: oklch(99% 0.005 300);
+  --color-accent: oklch(75% 0.13 190);
+  --color-accent-content: oklch(20% 0.04 190);
+  --color-neutral: oklch(30% 0.015 264);
+  --color-neutral-content: oklch(95% 0.005 264);
+  --color-info: oklch(70% 0.14 245);
+  --color-info-content: oklch(18% 0.04 245);
+  --color-success: oklch(72% 0.15 158);
+  --color-success-content: oklch(18% 0.04 158);
+  --color-warning: oklch(80% 0.15 75);
+  --color-warning-content: oklch(22% 0.05 75);
+  --color-error: oklch(68% 0.19 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/inter-latin-ext.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/inter-latin.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 25%, transparent);
+  }
+}
+
+/* Wiederkehrende Bausteine der Oberfläche — bewusst wenige, alles andere
+   sind daisyUI-Komponenten und Tailwind-Utilities direkt im Template. */
+@layer components {
+  .page-title {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  .page-lead {
+    @apply mt-1 max-w-3xl text-sm text-base-content/60;
+  }
+  .panel {
+    @apply rounded-box border border-base-300 bg-base-100 shadow-xs;
+  }
+  .panel-header {
+    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-base-300 px-5 py-3.5 text-sm font-semibold;
+  }
+  .panel-body {
+    @apply p-5 sm:p-6;
+  }
+  .form-grid {
+    @apply grid gap-x-5 md:grid-cols-2;
+  }
+  .field {
+    @apply mb-5 flex flex-col gap-1.5;
+  }
+  .field-label {
+    @apply text-sm font-medium;
+  }
+  .subsection {
+    @apply mb-5 rounded-box border border-base-300 bg-base-200/40 p-4 sm:p-5;
+  }
+  .subsection-title {
+    @apply mb-4 flex items-center gap-2 text-sm font-semibold;
+  }
+  .subsection .field:last-child,
+  .subsection .hint:last-child {
+    @apply mb-0;
+  }
+  .form-actions {
+    @apply mt-2 flex flex-wrap items-center gap-2 border-t border-base-300 pt-5;
+  }
+  .hint {
+    @apply mt-1 text-xs leading-relaxed text-base-content/60;
+  }
+  .hint code,
+  .page-lead code {
+    @apply rounded bg-base-200 px-1 py-0.5 font-mono text-[0.85em];
+  }
+  .data-table {
+    @apply table;
+  }
+  .data-table thead th {
+    @apply bg-base-200/60 text-xs font-medium tracking-wide text-base-content/60 uppercase;
+  }
+  .data-table tbody tr {
+    @apply transition-colors hover:bg-base-200/50;
+  }
+  .data-table td {
+    @apply py-3;
+  }
+  .empty-row {
+    @apply py-10 text-center text-sm text-base-content/50;
+  }
+  .toggle-row {
+    @apply flex cursor-pointer items-start gap-3 py-1.5 text-sm;
+  }
+  .toggle-row .toggle {
+    @apply mt-0.5;
+  }
+}
+
+/* Feinschliff an daisyUI-Vorgaben: Standard-Buttons als ruhige
+   Outline-Buttons (sonst auf Weiß kaum sichtbar), aktiver Menüpunkt in
+   Primärfarbe statt Dunkelgrau, Fokus als weicher Ring statt harter Kontur. */
+.btn:not(.btn-primary, .btn-secondary, .btn-accent, .btn-ghost, .btn-link, .btn-soft, .btn-outline, .btn-error, .btn-warning, .btn-success, .btn-info) {
+  background-color: var(--color-base-100);
+  border-color: var(--color-base-300);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+.btn:not(.btn-primary, .btn-secondary, .btn-accent, .btn-ghost, .btn-link, .btn-soft, .btn-outline, .btn-error, .btn-warning, .btn-success, .btn-info):hover {
+  background-color: var(--color-base-200);
+}
+.btn-primary:not(.btn-soft) {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+/* Suche über alles (Strg+K) */
+.cmdk {
+  margin: 12vh auto auto;
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: 70vh;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+.cmdk::backdrop {
+  background: rgb(0 0 0 / 0.4);
+  backdrop-filter: blur(2px);
+}
+.cmdk-box {
+  display: flex;
+  max-height: 70vh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5);
+}
+.cmdk-input {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-bottom: 1px solid var(--color-base-300);
+  padding: 0.85rem 1rem;
+}
+.cmdk-input input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  outline: none;
+}
+.cmdk-list {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.4rem;
+  list-style: none;
+}
+.cmdk-item {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.65rem;
+}
+.cmdk-item[aria-selected="true"] {
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+}
+.cmdk-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.cmdk-item-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.cmdk-item-kind {
+  margin-left: auto;
+  flex: none;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  padding: 0.05rem 0.5rem;
+  font-size: 0.68rem;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+.cmdk-empty {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.cmdk-foot {
+  display: flex;
+  gap: 1rem;
+  border-top: 1px solid var(--color-base-300);
+  padding: 0.45rem 1rem;
+  font-size: 0.7rem;
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+
+/* Fortschritt der Aktualisieren-Knöpfe (static/progress.js): ein Feld unten rechts, das
+   Schritt für Schritt zeigt, was der Hub tut und worauf er wartet. */
+.progress-panel {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: none;
+  width: min(27rem, calc(100vw - 2rem));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.35);
+  --tone: var(--color-primary);
+}
+.progress-panel.is-open {
+  display: flex;
+  animation: progress-in 0.18s ease-out;
+}
+.progress-panel.is-done {
+  --tone: var(--color-success);
+}
+.progress-panel.is-warn {
+  --tone: var(--color-warning);
+}
+.progress-panel.is-error {
+  --tone: var(--color-error);
+}
+@keyframes progress-in {
+  from { opacity: 0; transform: translateY(0.5rem); }
+}
+.progress-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.75rem 0.6rem 0.7rem 0.9rem;
+}
+.progress-state {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.7rem;
+  color: var(--tone);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+}
+.progress-state svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.progress-titles {
+  min-width: 0;
+  flex: 1;
+}
+.progress-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.progress-now {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+}
+.progress-btn {
+  display: grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.5rem;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+  cursor: pointer;
+}
+.progress-btn:hover {
+  background: var(--color-base-200);
+  color: var(--color-base-content);
+}
+.progress-btn svg {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.15s ease;
+}
+.progress-panel.is-folded [data-p="fold"] svg {
+  transform: rotate(180deg);
+}
+.progress-bar {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+.progress-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--tone);
+  transition: width 0.3s ease;
+}
+.progress-bar.is-unknown > i {
+  width: 35%;
+  animation: progress-slide 1.2s ease-in-out infinite;
+}
+@keyframes progress-slide {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(320%); }
+}
+.progress-steps {
+  max-height: min(21rem, 45vh);
+  margin: 0;
+  overflow-y: auto;
+  padding: 0.45rem 0.9rem 0.5rem;
+  list-style: none;
+}
+.progress-panel.is-folded .progress-steps,
+.progress-panel.is-folded .progress-foot {
+  display: none;
+}
+.progress-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.22rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.progress-step[data-kind="wait"],
+.progress-step[data-kind="note"] {
+  padding-left: 1.45rem;
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+}
+.progress-step[data-kind="phase"] {
+  margin-top: 0.2rem;
+  font-weight: 600;
+}
+.progress-ico {
+  display: grid;
+  width: 0.95rem;
+  height: 1.1rem;
+  flex: none;
+  place-items: center;
+}
+.progress-ico svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+.progress-step[data-state="done"] .progress-ico {
+  color: var(--color-success);
+}
+.progress-step[data-state="error"] .progress-ico,
+.progress-step[data-state="error"] .progress-text {
+  color: var(--color-error);
+}
+.progress-step[data-state="warn"] .progress-ico {
+  color: var(--color-warning);
+}
+.progress-step[data-state="running"] .progress-ico {
+  color: var(--color-primary);
+}
+.progress-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.progress-text small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: color-mix(in oklab, var(--color-base-content) 52%, transparent);
+}
+.progress-step[data-state="error"] .progress-text small {
+  color: color-mix(in oklab, var(--color-error) 80%, var(--color-base-content));
+}
+.progress-ms {
+  flex: none;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+.progress-foot {
+  border-top: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+.progress-foot:empty {
+  display: none;
+}
+.progress-spin {
+  display: block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid color-mix(in oklab, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 9999px;
+  animation: progress-spin 0.7s linear infinite;
+}
+.progress-state .progress-spin {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+@keyframes progress-spin {
+  to { transform: rotate(360deg); }
+}
+/* der gedrückte Knopf selbst: das Symbol dreht sich, solange es läuft */
+.is-busy {
+  pointer-events: none;
+  opacity: 0.75;
+}
+.is-busy > svg:first-child {
+  animation: progress-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-panel.is-open,
+  .progress-bar.is-unknown > i {
+    animation: none;
+  }
+  .progress-bar.is-unknown > i {
+    width: 100%;
+    opacity: 0.45;
+  }
+}
+
+/* Karten nach dem Muster der Übersicht: eine Fläche mit Rahmen, ein Schimmer in der
+   Farbe des Zustands unten rechts, beim Überfahren hebt sie sich an. Drei Arten teilen
+   sich das Aussehen:
+     .kpi        Kennzahl (ui.kpi) — Symbol, Beschriftung, große Zahl, eine Zeile Erklärung
+     .tile       Kachel (ui.tile) — ein Ding mit Fakten und eigenen Aktionen
+     .tone-card  beliebige andere Karte (Speicher, Kategorie, Gesamtstatus)
+   Die Farbe kommt aus data-tone; ohne Angabe bleibt die Karte neutral. */
+.kpi,
+.tile,
+.tone-card {
+  --tone: var(--color-base-content);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background:
+    radial-gradient(var(--glow, ellipse 42.5% 60% at 77.5% 110%), color-mix(in oklab, var(--tone) var(--glow-strength, 16%), transparent), transparent),
+    var(--color-base-100);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.kpi:hover,
+.tile:hover,
+.tone-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklab, var(--tone) 45%, var(--color-base-300));
+  box-shadow: 0 10px 24px -14px color-mix(in oklab, var(--tone) 55%, transparent);
+}
+/* ohne Farbe bleibt der Schimmer zurückhaltend, sonst wirkt er wie ein grauer Fleck */
+:is(.kpi, .tile, .tone-card):is([data-tone="neutral"], [data-tone=""], :not([data-tone])) { --glow-strength: 7%; }
+:is(.kpi, .tile, .tone-card)[data-tone="primary"] { --tone: var(--color-primary); }
+:is(.kpi, .tile, .tone-card)[data-tone="secondary"] { --tone: var(--color-secondary); }
+:is(.kpi, .tile, .tone-card)[data-tone="accent"] { --tone: var(--color-accent); }
+:is(.kpi, .tile, .tone-card)[data-tone="info"] { --tone: var(--color-info); }
+:is(.kpi, .tile, .tone-card)[data-tone="success"] { --tone: var(--color-success); }
+:is(.kpi, .tile, .tone-card)[data-tone="warning"] { --tone: var(--color-warning); }
+:is(.kpi, .tile, .tone-card)[data-tone="error"] { --tone: var(--color-error); }
+.tone-card {
+  --glow: ellipse 55% 9rem at 82% calc(100% + 2.5rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kpi,
+  .tile,
+  .tone-card {
+    transition: none;
+  }
+  .kpi:hover,
+  .tile:hover,
+  .tone-card:hover {
+    transform: none;
+  }
+}
+
+/* Kennzahlen (ui.kpis / ui.kpi) */
+.kpi-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+}
+.kpi {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+}
+.kpi-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.8rem;
+  color: var(--tone);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+}
+.kpi[data-tone="neutral"] .kpi-icon {
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.kpi-body {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+.kpi-label,
+.kpi-value,
+.kpi-desc {
+  display: block;
+}
+.kpi-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+.kpi-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+/* Text statt Zahl („vor 5 Std“, ein Datum, ein Name): kleiner, damit er in die Karte passt */
+.kpi-value-text {
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+  letter-spacing: -0.01em;
+}
+/* Die Erklärung darf in schmalen Karten auf zwei Zeilen umbrechen, statt abgeschnitten zu werden */
+.kpi-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+}
+
+/* Kacheln (ui.tiles / ui.tile): wenige gleichartige Dinge mit eigenen Aktionen. */
+.tile-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+}
+.tile-grid-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+}
+.tile {
+  --glow: ellipse 55% 9rem at 82% calc(100% + 2.5rem);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.1rem 1.15rem 0.85rem;
+}
+.tile-off .tile-icon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.tile-off .tile-title {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+.tile-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+.tile-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.8rem;
+  color: var(--tone, var(--color-base-content));
+  background: color-mix(in oklab, var(--tone, var(--color-base-content)) 12%, transparent);
+}
+[data-tone="neutral"] > .tile-head > .tile-icon,
+.tile-empty > .tile-icon {
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+.tile-title {
+  font-size: 0.975rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+a.tile-title:hover {
+  color: var(--color-primary);
+}
+.tile-sub {
+  margin-top: 0.15rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  overflow-wrap: anywhere;
+}
+.tile-facts {
+  display: grid;
+  margin: 0;
+  gap: 0.7rem 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr));
+}
+.tile-facts dt {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+}
+.tile-facts dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: auto;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  padding-top: 0.7rem;
+}
+.tile-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px dashed var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: color-mix(in oklab, var(--color-base-100) 60%, transparent);
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+
+/* Seitenleiste: einklappbare Gruppen. Der Titel ist die ganze Zeile, der Pfeil
+   dreht sich beim Öffnen; eingeklappt zeigt die Zahl, wie viele Punkte drin stecken. */
+.nav-group + .nav-group {
+  margin-top: 0.25rem;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-content) 7%, transparent);
+  padding-top: 0.25rem;
+}
+.nav-group-title {
+  display: flex;
+  cursor: pointer;
+  list-style: none;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+  user-select: none;
+}
+.nav-group-title::-webkit-details-marker {
+  display: none;
+}
+.nav-group-title:hover {
+  background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  color: color-mix(in oklab, var(--color-base-content) 80%, transparent);
+}
+.nav-group-title:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.nav-group-count {
+  display: none;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  padding: 0 0.4rem;
+  font-size: 0.65rem;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.nav-group:not([open]) .nav-group-count {
+  display: inline-block;
+}
+.nav-group-chevron {
+  margin-left: auto;
+  opacity: 0.6;
+  transition: transform 0.15s ease;
+}
+.nav-group[open] .nav-group-chevron {
+  transform: rotate(90deg);
+}
+.nav-badge {
+  margin-left: auto;
+  min-width: 1.25rem;
+  border-radius: 999px;
+  padding: 0 0.4rem;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.nav-badge-dot {
+  min-width: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  padding: 0;
+}
+.nav-badge-error {
+  background-color: var(--color-error);
+  color: var(--color-error-content);
+}
+.nav-badge-warning {
+  background-color: color-mix(in oklab, var(--color-warning) 22%, transparent);
+  color: color-mix(in oklab, var(--color-warning) 70%, var(--color-base-content));
+}
+.nav-badge-dot.nav-badge-warning {
+  background-color: var(--color-warning);
+}
+.nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--color-base-content) 18%, transparent) transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-group-chevron {
+    transition: none;
+  }
+}
+.menu li > a.menu-active,
+.menu li > a.menu-active:hover {
+  background-color: color-mix(in oklab, var(--color-primary) 11%, transparent);
+  color: var(--color-primary);
+  font-weight: 500;
+}
+.input:focus,
+.input:focus-within,
+.select:focus,
+.select:focus-within,
+.textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 22%, transparent);
+}
+.input,
+.select,
+.textarea {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+}
+/* Weiche Hinweise: Text in normaler Schriftfarbe (Orange auf Hellorange
+   ist schlecht lesbar), die Farbe tragen Icon, Rahmen und Hintergrund. */
+.alert.alert-soft {
+  color: var(--color-base-content);
+}
+
+/* Tabellensortierung (tables.js) — zwei CSS-Dreiecke statt Unicode-Pfeilen,
+   die nicht in jeder Schrift zuverlässig gleich aussehen. */
+table.sortable thead th.sortable-header {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+table.sortable thead th.sortable-header:hover {
+  color: var(--color-base-content);
+}
+table.sortable thead th .sort-indicator {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-left: 0.4rem;
+  vertical-align: middle;
+  line-height: 0;
+}
+table.sortable thead th .sort-indicator .caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  opacity: 0.3;
+}
+table.sortable thead th .sort-indicator .caret-up {
+  border-bottom: 5px solid currentColor;
+  margin-bottom: 2px;
+}
+table.sortable thead th .sort-indicator .caret-down {
+  border-top: 5px solid currentColor;
+}
+table.sortable thead th.sort-asc,
+table.sortable thead th.sort-desc {
+  color: var(--color-primary);
+}
+table.sortable thead th.sort-asc .sort-indicator .caret-up,
+table.sortable thead th.sort-desc .sort-indicator .caret-down {
+  opacity: 1;
+}
+
+/* Theme-Umschalter: zeigt je nach aktivem Schema Sonne oder Mond. */
+.theme-toggle .icon-sun { display: none; }
+[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .theme-toggle .icon-sun { display: block; }
+  :root:not([data-theme]) .theme-toggle .icon-moon { display: none; }
+}
+
+/* Topologie */
+#topology-graph {
+  background-color: var(--color-base-100);
+  background-image: radial-gradient(color-mix(in oklab, var(--color-base-content) 12%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+/* Tooltip der Topologie (topology.js), an den Knoten angehängt */
+.topo-tooltip {
+  position: absolute;
+  z-index: 10;
+  display: none;
+  max-width: 22rem;
+  pointer-events: none;
+  white-space: pre-line;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+.topo-legend-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 9999px;
+  vertical-align: middle;
+}
+.topo-legend-dashed {
+  background: transparent;
+  border: 2px dashed currentColor;
+  opacity: 0.6;
+}
+
+code.detail-json {
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Ansible-Ausgabe (ansible_run.html) */
+.ansible-output {
+  max-height: 70vh;
+  overflow: auto;
+  padding: 1rem;
+  border-radius: var(--radius-box);
+  background: var(--color-neutral);
+  color: var(--color-neutral-content);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Topologie als Kacheln (topology.js) */
+#topology-viewport {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  background-color: var(--color-base-100);
+  background-image: radial-gradient(color-mix(in oklab, var(--color-base-content) 12%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+#topology-viewport { user-select: none; -webkit-user-select: none; }
+#topology-viewport.is-panning { cursor: grabbing; }
+#topology-world { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; }
+.topo-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.topo-edge { fill: none; stroke: color-mix(in oklab, var(--color-base-content) 28%, transparent); stroke-width: 1.5; }
+.topo-forest { position: relative; display: flex; flex-direction: column; gap: 28px; }
+.topo-tree { display: flex; align-items: center; gap: 72px; }
+.topo-children { display: flex; flex-direction: column; gap: 14px; }
+/* Horizontale Ausrichtung: von oben nach unten, Geschwister nebeneinander */
+.topo-horizontal .topo-forest { flex-direction: row; align-items: flex-start; gap: 56px; }
+.topo-horizontal .topo-tree { flex-direction: column; align-items: center; gap: 64px; }
+.topo-horizontal .topo-children { flex-direction: row; align-items: flex-start; gap: 20px; }
+.topo-horizontal.topo-wide .topo-tree { gap: 90px; }
+.topo-horizontal.topo-wide .topo-children { gap: 28px; }
+
+.topo-card {
+  --kind: #6366f1;
+  position: relative;
+  flex: none;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.7rem 0.85rem 0.6rem;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-left: 4px solid var(--kind);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  cursor: default;
+}
+.topo-card:hover { box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+.topo-kind-proxmox { --kind: #a855f7; width: 220px; }
+.topo-kind-host { --kind: #6366f1; }
+.topo-kind-service { --kind: #10b981; }
+.topo-kind-unmanaged { --kind: #94a3b8; border-style: dashed; border-left-style: solid; }
+.topo-external { --kind: #06b6d4; }
+.topo-disabled { opacity: 0.6; border-style: dashed; border-left-style: solid; }
+.topo-head { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.topo-ico {
+  display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+  color: var(--kind); background: color-mix(in oklab, var(--kind) 14%, transparent);
+}
+.topo-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 0.85rem; color: var(--color-base-content); }
+a.topo-name:hover { color: var(--kind); }
+.topo-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.topo-badge {
+  font-size: 0.65rem; line-height: 1; padding: 0.2rem 0.4rem; border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--color-base-content) 10%, transparent); color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+.topo-badge-external { background: color-mix(in oklab, #06b6d4 18%, transparent); color: #0891b2; }
+.topo-meta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem; color: color-mix(in oklab, var(--color-base-content) 60%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo-note { font-size: 0.72rem; color: color-mix(in oklab, var(--color-base-content) 60%, transparent); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.topo-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.topo-chip-link { text-decoration: none; }
+.topo-chip {
+  --c: var(--color-base-content);
+  display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap;
+  font-size: 0.68rem; font-weight: 500; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 9999px;
+  color: var(--c); background: color-mix(in oklab, var(--c) 13%, transparent);
+}
+.topo-chip-dot { width: 0.4rem; height: 0.4rem; border-radius: 9999px; background: var(--c); }
+.topo-chip-success { --c: var(--color-success); }
+.topo-chip-error { --c: var(--color-error); }
+.topo-chip-warning { --c: var(--color-warning); }
+.topo-chip-info { --c: var(--color-info); }
+.topo-chip-neutral { --c: color-mix(in oklab, var(--color-base-content) 55%, transparent); }
+.topo-detail { font-size: 0.68rem; color: color-mix(in oklab, var(--color-base-content) 50%, transparent); }
+.topo-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.1rem; padding-top: 0.45rem; border-top: 1px solid var(--color-base-300); }
+.topo-action {
+  display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 0.4rem;
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent); text-decoration: none;
+}
+.topo-action:hover { background: color-mix(in oklab, var(--kind) 14%, transparent); color: var(--kind); }
+
+/* Netzwerk-Ansicht der Topologie */
+.topo-kind-network { --kind: #0ea5e9; width: 300px; }
+.topo-wide .topo-tree { gap: 150px; }
+.topo-ports { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 0.1rem; }
+.topo-port {
+  width: 10px; height: 10px; border-radius: 2px;
+  background: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+}
+.topo-edge-label {
+  position: absolute; transform: translate(-50%, -50%); z-index: 2; white-space: nowrap;
+  font-size: 0.65rem; line-height: 1; padding: 0.2rem 0.4rem; border-radius: 0.35rem;
+  background: var(--color-base-100); border: 1px solid var(--color-base-300);
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+}
+
+/* Legende der Topologie als Filter */
+.topo-legend-item {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.5rem; border-radius: 0.5rem;
+  border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.topo-legend-item:hover { background: color-mix(in oklab, var(--color-base-content) 7%, transparent); }
+.topo-legend-item[aria-pressed="true"] {
+  border-color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+  color: var(--color-base-content);
+}
+.topo-legend-item.is-empty { opacity: 0.4; cursor: default; }
+.topo-legend-item.is-empty:hover { background: none; }
+.topo-legend-count { font-variant-numeric: tabular-nums; opacity: 0.55; }
+.topo-card { transition: opacity 0.15s, box-shadow 0.15s; }
+.topo-card.is-dim { opacity: 0.15; }
+.topo-card.is-context { opacity: 0.5; }
+.topo-card.is-match { box-shadow: 0 0 0 2px var(--kind), 0 6px 20px rgb(0 0 0 / 0.12); }
+
+/* Port-Kästchen mit Nummer, Farbe nach Geschwindigkeit */
+.topo-ports { gap: 3px; }
+.topo-port {
+  --port-color: #22c55e;
+  display: grid; place-items: center; width: 19px; height: 19px; border-radius: 4px;
+  font-size: 9px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+  background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}
+.topo-port.is-up { background: var(--port-color); color: #fff; opacity: 1; }
+.topo-port.is-uplink { outline: 2px solid color-mix(in oklab, var(--color-base-content) 55%, transparent); outline-offset: 1px; }
+.topo-port.has-device { outline: 2px solid var(--color-base-content); outline-offset: 1px; }
+.topo-edge.is-speed { stroke-width: 2.5; }
+.topo-edge.is-wireless { stroke-dasharray: 5 4; }
+.topo-wide .topo-tree { gap: 190px; }
+.topo-speed-legend { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem; }
+.topo-speed-swatch { display: inline-block; width: 1.1rem; height: 3px; border-radius: 2px; }
+
+/* Port-Raster wie am Gerät: Spalten von oben nach unten (1 über 2, 3 über 4 …) */
+.topo-ports {
+  display: grid; gap: 3px; width: fit-content;
+  grid-template-rows: repeat(var(--port-rows, 1), var(--port-size, 19px));
+  grid-auto-flow: column; grid-auto-columns: var(--port-size, 19px);
+}
+.topo-port { width: var(--port-size, 19px); height: var(--port-size, 19px); font-size: calc(var(--port-size, 19px) * 0.47); }
+
+/* Verknüpfungs-Punkte an den Reitern der Bearbeiten-Maske (entry_tabs.js):
+   grün = verknüpft, gelb = Handlungsbedarf, rot = Fehler,
+   grauer Ring = nicht verknüpft, pulsierend = wird abgefragt. */
+.link-dot {
+  display: inline-block; flex: none; width: 0.55rem; height: 0.55rem; border-radius: 9999px;
+  background: color-mix(in oklab, var(--color-base-content) 25%, transparent);
+}
+.link-dot[data-state="ok"] { background: var(--color-success); }
+.link-dot[data-state="warn"] { background: var(--color-warning); }
+.link-dot[data-state="error"] { background: var(--color-error); }
+.link-dot[data-state="none"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-base-content) 40%, transparent);
+}
+.link-dot[data-state="loading"] { animation: link-dot-pulse 1.2s ease-in-out infinite; }
+@keyframes link-dot-pulse { 50% { opacity: 0.3; } }
+
+/* ---------------------------------------------------------------------------
+   Übersicht als 3D-Karte (home.html, home3d.js)
+   Bereich = Plattform, Maschine = Turm (Gehäuse), Dienst = Stockwerk (Einschub);
+   durchsichtige Kästchen = von Proxmox/UniFi/Dockhand gemeldet, aber nicht erfasst. Reines CSS-3D:
+   die Kamera steckt in fünf registrierten Custom Properties, damit sie sich
+   animieren lässt und die Schilder (Billboards) sich mitdrehen.
+   Achtung: opacity/filter auf Elementen mit preserve-3d machen sie flach —
+   deshalb liegen solche Effekte immer nur auf den Flächen (Blättern).
+   --------------------------------------------------------------------------- */
+@property --h3d-yaw { syntax: "<angle>"; inherits: true; initial-value: -35deg; }
+@property --h3d-pitch { syntax: "<angle>"; inherits: true; initial-value: 56deg; }
+@property --h3d-zoom { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --h3d-tx { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --h3d-ty { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --h3d-ls { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --h3d-oy { syntax: "<length>"; inherits: true; initial-value: 300px; }
+@property --h3d-ox { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+
+.h3d {
+  --s-ok: var(--color-success);
+  --s-warn: var(--color-warning);
+  --s-error: var(--color-error);
+  --s-none: var(--color-primary);
+  --s-off: color-mix(in oklab, var(--color-base-content) 26%, var(--color-base-100));
+  --h3d-body: color-mix(in oklab, var(--color-neutral) 62%, var(--color-primary));
+  --h3d-plat: var(--color-base-100);
+  --h3d-plat-side: color-mix(in oklab, var(--color-base-content) 16%, var(--color-base-100));
+  --h3d-line: color-mix(in oklab, var(--color-base-content) 9%, transparent);
+  --h3d-shadow: color-mix(in oklab, var(--color-neutral) 22%, transparent);
+  --h3d-cable: color-mix(in oklab, var(--color-base-content) 58%, var(--color-base-200));
+  --h3d-ghost: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-content));
+  display: grid; gap: 1rem; align-items: stretch;
+}
+[data-theme="dark"] .h3d {
+  --h3d-body: color-mix(in oklab, var(--color-base-content) 30%, color-mix(in oklab, var(--color-primary) 45%, var(--color-base-100)));
+  --h3d-plat: color-mix(in oklab, var(--color-base-content) 7%, var(--color-base-100));
+  --h3d-plat-side: color-mix(in oklab, var(--color-base-content) 4%, var(--color-base-200));
+  --h3d-shadow: color-mix(in oklab, var(--color-primary) 32%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .h3d {
+    --h3d-body: color-mix(in oklab, var(--color-base-content) 30%, color-mix(in oklab, var(--color-primary) 45%, var(--color-base-100)));
+    --h3d-plat: color-mix(in oklab, var(--color-base-content) 7%, var(--color-base-100));
+    --h3d-plat-side: color-mix(in oklab, var(--color-base-content) 4%, var(--color-base-200));
+    --h3d-shadow: color-mix(in oklab, var(--color-primary) 32%, transparent);
+  }
+}
+@media (min-width: 1024px) {
+  .h3d { grid-template-columns: minmax(0, 1fr) 22rem; }
+  .h3d-panel { height: clamp(27rem, calc(100vh - 19.5rem), 60rem); }
+}
+.h3d:fullscreen { padding: 1rem; background: var(--color-base-200); }
+.h3d:fullscreen .h3d-stage, .h3d:fullscreen .h3d-panel { height: calc(100vh - 2rem); }
+
+/* Bühne */
+.h3d-stage {
+  position: relative; overflow: hidden; height: clamp(27rem, calc(100vh - 19.5rem), 60rem);
+  border-radius: var(--radius-box); border: 1px solid var(--color-base-300);
+  background:
+    radial-gradient(70% 55% at 50% 42%, color-mix(in oklab, var(--color-primary) 14%, transparent), transparent 72%),
+    radial-gradient(55% 45% at 88% 100%, color-mix(in oklab, var(--color-secondary) 12%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 5% 0%, color-mix(in oklab, var(--color-accent) 10%, transparent), transparent 70%),
+    linear-gradient(var(--color-base-100), var(--color-base-200));
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: none;
+}
+.h3d-stage.is-drag { cursor: grabbing; }
+.h3d-stage:focus-visible { box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 50%, transparent); }
+.h3d-cam { position: absolute; inset: 0; perspective: 2600px; perspective-origin: 50% 35%; }
+.h3d-world {
+  position: absolute; left: var(--h3d-ox); top: var(--h3d-oy); width: 0; height: 0; transform-style: preserve-3d;
+  transform: scale(var(--h3d-zoom)) rotateX(var(--h3d-pitch)) rotateZ(var(--h3d-yaw))
+    translate3d(calc(var(--h3d-tx) * -1), calc(var(--h3d-ty) * -1), 0);
+}
+.h3d-world.is-anim {
+  transition: --h3d-yaw 0.85s cubic-bezier(0.2, 0.8, 0.2, 1), --h3d-pitch 0.85s cubic-bezier(0.2, 0.8, 0.2, 1),
+    --h3d-zoom 0.85s cubic-bezier(0.2, 0.8, 0.2, 1), --h3d-tx 0.85s cubic-bezier(0.2, 0.8, 0.2, 1),
+    --h3d-ty 0.85s cubic-bezier(0.2, 0.8, 0.2, 1), --h3d-ls 0.85s cubic-bezier(0.2, 0.8, 0.2, 1),
+    --h3d-oy 0.85s cubic-bezier(0.2, 0.8, 0.2, 1), --h3d-ox 0.85s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.h3d-world * { transform-style: preserve-3d; }
+.h3d-world i, .h3d-lbl, .h3d-lbl *, .h3d-glbl, .h3d-glbl *, .h3d-slbl, .h3d-slbl * { transform-style: flat; }
+.h3d-world i { transition: opacity 0.45s ease; }
+
+.h3d-floor {
+  position: absolute; pointer-events: none;
+  background-image: linear-gradient(var(--h3d-line) 1px, transparent 1px), linear-gradient(90deg, var(--h3d-line) 1px, transparent 1px);
+  background-size: 42px 42px; background-position: center;
+  -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent 96%);
+  mask-image: radial-gradient(closest-side, #000 45%, transparent 96%);
+}
+.h3d-links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; transform: translateZ(1px); }
+/* Kabel Mitte ↔ Bereich: liegen auf dem Boden (Schatten, Mantel, Glanzlicht), darin laufen die Lichter */
+.h3d-cable, .h3d-cable-sh, .h3d-cable-hi, .h3d-link-flow, .h3d-plug { fill: none; stroke-linecap: round; transition: opacity 0.45s ease; }
+.h3d-cable-sh { stroke: color-mix(in oklab, #000 20%, transparent); stroke-width: 9; transform: translate(2.5px, 3.5px); }
+.h3d-cable { stroke: var(--h3d-cable); stroke-width: 5.5; }
+.h3d-cable[data-n="0"] { stroke: color-mix(in oklab, var(--h3d-cable) 62%, var(--color-accent)); }
+.h3d-cable[data-n="1"] { stroke: color-mix(in oklab, var(--h3d-cable) 55%, var(--color-primary)); }
+.h3d-cable[data-n="2"] { stroke: color-mix(in oklab, var(--h3d-cable) 70%, var(--color-secondary)); }
+.h3d-cable-hi { stroke: color-mix(in oklab, #fff 42%, transparent); stroke-width: 1.1; transform: translate(-0.9px, -1.1px); }
+.h3d-cable.is-ghost { stroke: color-mix(in oklab, var(--h3d-ghost) 55%, transparent); stroke-width: 2; stroke-dasharray: 3 8; }
+.h3d-plug { fill: var(--h3d-cable); stroke: color-mix(in oklab, #fff 35%, transparent); stroke-width: 1.5; }
+.h3d-plug.is-ghost { fill: none; stroke: color-mix(in oklab, var(--h3d-ghost) 55%, transparent); stroke-dasharray: 2 4; }
+.h3d-links .is-away { opacity: 0; }
+.h3d-link-flow {
+  stroke: color-mix(in oklab, var(--color-primary), #fff 45%); stroke-width: 2;
+  stroke-dasharray: 3 27; animation: h3d-flow 1.5s linear infinite;
+}
+@keyframes h3d-flow { to { stroke-dashoffset: -30; } }
+
+/* Quader: fünf Flächen, Normalen nach außen (Rückseiten werden nicht gezeichnet) */
+.h3d-cube { position: absolute; transform: translateZ(var(--z, 0px)); }
+.h3d-cube > i { position: absolute; display: block; backface-visibility: hidden; background-color: var(--c); }
+.h3d-cube > .t { inset: 0; transform: translateZ(var(--h)); background-color: var(--ct, var(--c)); }
+.h3d-cube > .s { left: 0; bottom: 0; width: 100%; height: var(--h); transform-origin: bottom; transform: rotateX(-90deg);
+  background-color: color-mix(in oklab, var(--c), #000 16%); }
+.h3d-cube > .n { left: 0; top: 0; width: 100%; height: var(--h); transform-origin: top; transform: rotateX(90deg);
+  background-color: color-mix(in oklab, var(--c), #000 36%); }
+.h3d-cube > .e { right: 0; top: 0; width: var(--h); height: 100%; transform-origin: right; transform: rotateY(90deg);
+  background-color: color-mix(in oklab, var(--c), #000 30%); }
+.h3d-cube > .w { left: 0; top: 0; width: var(--h); height: 100%; transform-origin: left; transform: rotateY(-90deg);
+  background-color: color-mix(in oklab, var(--c), #000 24%); }
+
+/* Mitte: das Heimnetz */
+.h3d-core { position: absolute; left: 0; top: 0; cursor: pointer; }
+.h3d-core-rings i {
+  position: absolute; left: -70px; top: -70px; width: 140px; height: 140px; border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+  animation: h3d-ring 3.2s ease-out infinite;
+}
+.h3d-core-rings i + i { animation-delay: 1.6s; }
+@keyframes h3d-ring { from { transform: scale(0.3); opacity: 0.9; } to { transform: scale(1.25); opacity: 0; } }
+.h3d-core-spin { position: absolute; left: 0; top: 0; animation: h3d-spin 18s linear infinite; }
+@keyframes h3d-spin { to { transform: rotateZ(360deg); } }
+.h3d-core .h3d-cube { left: -24px; top: -24px; width: 48px; height: 48px; --c: var(--color-primary);
+  --ct: color-mix(in oklab, var(--color-primary), #fff 30%); }
+.h3d-core .h3d-cube > .t { box-shadow: 0 0 34px 6px color-mix(in oklab, var(--color-primary) 60%, transparent); }
+.h3d-core .h3d-cube > i { background-image: linear-gradient(135deg, color-mix(in oklab, var(--color-secondary) 55%, transparent), transparent 70%); }
+
+/* Bereich = Plattform */
+.h3d-plat { position: absolute; --ga: var(--color-primary); --c: var(--h3d-plat-side); --ct: var(--h3d-plat); cursor: pointer; }
+.h3d-plat[data-kind="standalone"] { --ga: var(--color-accent); }
+.h3d-plat[data-kind="loose"] { --ga: var(--color-warning); }
+.h3d-plat[data-kind="external"] { --ga: var(--color-secondary); }
+.h3d-plat[data-kind="network"] { --ga: var(--color-info); }
+/* Bereich, in dem noch nichts erfasst ist: nur ein Umriss */
+.h3d-plat[data-ghost="1"] { --c: color-mix(in oklab, var(--h3d-plat-side) 35%, transparent); --ct: color-mix(in oklab, var(--h3d-plat) 45%, transparent); }
+.h3d-plat[data-ghost="1"] > .sh { display: none; }
+.h3d-plat[data-ghost="1"] > .t { border: 1.5px dashed color-mix(in oklab, var(--ga) 60%, transparent); box-shadow: none; }
+.h3d-plat[data-ghost="1"]:hover > .t, .h3d-plat[data-ghost="1"].is-sel > .t { border-style: solid; box-shadow: inset 0 0 40px color-mix(in oklab, var(--ga) 20%, transparent); }
+.h3d-plat > .sh { position: absolute; inset: 0; border-radius: 6px; box-shadow: 0 0 60px 14px var(--h3d-shadow); pointer-events: none; }
+.h3d-plat > .t {
+  border-radius: 6px;
+  background-image:
+    linear-gradient(135deg, color-mix(in oklab, var(--ga) 12%, transparent), transparent 55%),
+    radial-gradient(color-mix(in oklab, var(--color-base-content) 12%, transparent) 1px, transparent 1.5px);
+  background-size: auto, 14px 14px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ga) 55%, transparent);
+  transition: box-shadow 0.25s ease, opacity 0.45s ease;
+}
+.h3d-plat:hover > .t { box-shadow: inset 0 0 0 2px var(--ga), inset 0 0 30px color-mix(in oklab, var(--ga) 18%, transparent); }
+.h3d-plat.is-sel > .t { box-shadow: inset 0 0 0 3px var(--ga), inset 0 0 46px color-mix(in oklab, var(--ga) 30%, transparent); }
+.h3d-plat-top { position: absolute; inset: 0; transform: translateZ(var(--h)); }
+
+/* Maschine = Turm */
+.h3d-tw { position: absolute; cursor: pointer; --sc: var(--s-none);
+  animation: h3d-rise 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) backwards; animation-delay: calc(var(--i, 0) * 22ms + 150ms); }
+@keyframes h3d-rise { from { transform: scale3d(1, 1, 0.001); } to { transform: scale3d(1, 1, 1); } }
+.h3d-tw[data-state="ok"] { --sc: var(--s-ok); }
+.h3d-tw[data-state="warn"] { --sc: var(--s-warn); }
+.h3d-tw[data-state="error"] { --sc: var(--s-error); }
+.h3d-tw[data-state="off"] { --sc: var(--s-off); }
+.h3d-tw-body { position: absolute; inset: 0; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1.2); }
+.h3d-tw:hover .h3d-tw-body { transform: translateZ(7px); }
+.h3d-tw.is-sel .h3d-tw-body { transform: translateZ(16px); }
+.h3d-tw.is-open .h3d-tw-body, .h3d-tw.is-open:hover .h3d-tw-body { transform: none; }   /* offen: steht auf der Leiterbahn */
+.h3d-glow {
+  position: absolute; inset: -16px; border-radius: 32%; pointer-events: none; transform: translateZ(0.5px);
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--sc) 55%, transparent), transparent);
+}
+.h3d-tw[data-state="error"] .h3d-glow { animation: h3d-pulse 1.5s ease-in-out infinite; }
+@keyframes h3d-pulse { 50% { opacity: 0.25; transform: translateZ(0.5px) scale(1.35); } }
+.h3d-ring {
+  position: absolute; inset: -9px; border-radius: 12px; pointer-events: none; opacity: 0; transform: translateZ(0.8px);
+  border: 2px solid var(--color-primary); box-shadow: 0 0 18px color-mix(in oklab, var(--color-primary) 70%, transparent);
+  transition: opacity 0.25s ease;
+}
+.h3d-tw.is-sel .h3d-ring { opacity: 1; }
+.h3d-fill { inset: 0; }
+
+.h3d-base { --c: var(--h3d-body); --ct: color-mix(in oklab, var(--h3d-body), #fff 14%); --led: var(--s-none); }
+.h3d-base[data-kind="node"] { --c: color-mix(in oklab, var(--h3d-body) 55%, var(--color-primary)); --ct: color-mix(in oklab, var(--color-primary), #fff 22%); }
+.h3d-base[data-kind="address"] { --c: color-mix(in oklab, var(--h3d-body) 45%, var(--h3d-plat)); --ct: color-mix(in oklab, var(--h3d-body) 30%, var(--h3d-plat)); }
+.h3d-base[data-state="ok"] { --led: var(--s-ok); }
+.h3d-base[data-state="warn"] { --led: var(--s-warn); }
+.h3d-base[data-state="error"] { --led: var(--s-error); }
+.h3d-base[data-state="off"] { --led: var(--s-off); }
+.h3d-base > i { border-radius: 2px; }
+.h3d-base > .t { box-shadow: inset 0 0 0 1px color-mix(in oklab, #fff 22%, transparent), inset 0 0 0 9px var(--ct), inset 0 0 0 12px var(--led); }
+/* Gehäuse: unten der Leuchtstreifen im Zustand, darüber Lüftungsschlitze (--vent) und ein Lämpchen, das arbeitet */
+.h3d-base { --vent: color-mix(in oklab, #000 30%, transparent); }
+.h3d-base > .s { background-image: linear-gradient(to top, transparent 5px, var(--led) 5px, var(--led) 8px, transparent 8px),
+  repeating-linear-gradient(90deg, var(--vent) 0 2px, transparent 2px 5px); }
+.h3d-base > .n { background-image: linear-gradient(to bottom, transparent 5px, var(--led) 5px, var(--led) 8px, transparent 8px),
+  repeating-linear-gradient(90deg, var(--vent) 0 2px, transparent 2px 5px); }
+.h3d-base > .e { background-image: linear-gradient(to left, transparent 5px, var(--led) 5px, var(--led) 8px, transparent 8px),
+  repeating-linear-gradient(0deg, var(--vent) 0 2px, transparent 2px 5px); }
+.h3d-base > .w { background-image: linear-gradient(to right, transparent 5px, var(--led) 5px, var(--led) 8px, transparent 8px),
+  repeating-linear-gradient(0deg, var(--vent) 0 2px, transparent 2px 5px); }
+.h3d-base > .s, .h3d-base > .n, .h3d-base > .e, .h3d-base > .w { background-repeat: no-repeat; }
+.h3d-base > .s { background-size: auto, 52% 6px; background-position: 0 0, 82% 4px; }
+.h3d-base > .n { background-size: auto, 52% 6px; background-position: 0 0, 82% calc(100% - 4px); }
+.h3d-base > .e { background-size: auto, 6px 52%; background-position: 0 0, calc(100% - 4px) 82%; }
+.h3d-base > .w { background-size: auto, 6px 52%; background-position: 0 0, 4px 82%; }
+.h3d-base[data-kind="address"] { --vent: transparent; }
+/* Lämpchen an Gehäuse und Einschüben: blinken unregelmäßig, jedes in seinem Takt */
+.h3d-base > .s::after, .h3d-base > .n::after, .h3d-base > .e::after, .h3d-base > .w::after,
+.h3d-fl > .s::after, .h3d-fl > .n::after, .h3d-fl > .e::after, .h3d-fl > .w::after {
+  content: ""; position: absolute; width: 3px; height: 3px; border-radius: 1px; background: #fff;
+  box-shadow: 0 0 5px 1px color-mix(in oklab, #fff 70%, transparent), 7px 0 0 color-mix(in oklab, #fff 45%, transparent);
+  animation: h3d-led 2.3s steps(1, end) infinite; animation-delay: calc((var(--i, 0) * 7 + var(--j, 0) * 3) * -0.19s);
+}
+.h3d-base > .s::after, .h3d-fl > .s::after { left: 5px; top: 4px; }
+.h3d-base > .n::after, .h3d-fl > .n::after { left: 5px; bottom: 4px; }
+.h3d-base > .e::after, .h3d-fl > .e::after { right: 4px; top: 5px; box-shadow: 0 0 5px 1px color-mix(in oklab, #fff 70%, transparent), 0 7px 0 color-mix(in oklab, #fff 45%, transparent); }
+.h3d-base > .w::after, .h3d-fl > .w::after { left: 4px; top: 5px; box-shadow: 0 0 5px 1px color-mix(in oklab, #fff 70%, transparent), 0 7px 0 color-mix(in oklab, #fff 45%, transparent); }
+@keyframes h3d-led { 0%, 22%, 38%, 44%, 71%, 86% { opacity: 1; } 14%, 30%, 41%, 58%, 79%, 93% { opacity: 0.12; } }
+.h3d-base[data-kind="address"] > i::after, .h3d-base[data-state="off"] > i::after, .h3d-fl[data-state="off"] > i::after,
+.h3d-tw.is-ghost i::after, .h3d-fl.is-ghost > i::after, .h3d-fl.is-more > i::after { display: none; }
+.h3d-base[data-state="error"] > i::after, .h3d-fl[data-state="error"] > i::after { animation-duration: 0.9s; }
+
+/* Dienst = Stockwerk */
+.h3d-fl { inset: 6px; --z: var(--zc); --c: var(--s-none); --ct: color-mix(in oklab, var(--c), #fff 26%);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1.1); }
+.h3d-tw.is-open .h3d-fl { --z: var(--zo); }
+.h3d-fl[data-state="ok"] { --c: var(--s-ok); }
+.h3d-fl[data-state="warn"] { --c: var(--s-warn); }
+.h3d-fl[data-state="error"] { --c: var(--s-error); }
+.h3d-fl[data-state="off"] { --c: var(--s-off); }
+.h3d-fl > i { border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in oklab, #fff 28%, transparent); }
+/* Einschub wie in einem Rechnerschrank: Lüftungsschlitze an den Seiten, oben eine Platine */
+.h3d-fl > .s, .h3d-fl > .n { background-image: repeating-linear-gradient(90deg, color-mix(in oklab, #000 28%, transparent) 0 1.5px, transparent 1.5px 4px);
+  background-repeat: no-repeat; background-size: 46% 44%; background-position: 86% 50%; }
+.h3d-fl > .e, .h3d-fl > .w { background-image: repeating-linear-gradient(0deg, color-mix(in oklab, #000 28%, transparent) 0 1.5px, transparent 1.5px 4px);
+  background-repeat: no-repeat; background-size: 44% 46%; background-position: 50% 86%; }
+.h3d-fl > .t { background-image: linear-gradient(135deg, color-mix(in oklab, #fff 26%, transparent), transparent 46%),
+  linear-gradient(color-mix(in oklab, #000 12%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, #000 12%, transparent) 1px, transparent 1px);
+  background-size: auto, 7px 7px, 7px 7px; }
+
+/* Nicht erfasst (aus Proxmox, UniFi, Dockhand): durchsichtige Kästchen — man sieht hindurch, auch die Rückwände */
+.h3d-tw.is-ghost { --sc: transparent; }
+.h3d-tw.is-ghost .h3d-glow { display: none; }
+.h3d-tw.is-ghost .h3d-cube > i, .h3d-fl.is-ghost > i {
+  backface-visibility: visible; border-radius: 2px; background-image: none;
+  background-color: color-mix(in oklab, var(--h3d-ghost) 8%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--h3d-ghost) 62%, transparent);
+  box-shadow: inset 0 0 9px color-mix(in oklab, var(--h3d-ghost) 12%, transparent);
+  transition: opacity 0.45s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+.h3d-tw.is-ghost:hover .h3d-cube > i, .h3d-tw.is-ghost.is-sel .h3d-base > i, .h3d-fl.is-ghost:hover > i, .h3d-fl.is-ghost.is-hot > i, .h3d-fl.is-ghost.is-sel > i {
+  border-style: solid; border-color: var(--h3d-ghost); background-color: color-mix(in oklab, var(--h3d-ghost) 20%, transparent);
+  box-shadow: inset 0 0 12px color-mix(in oklab, var(--h3d-ghost) 25%, transparent);
+}
+.h3d-fl.is-ghost.is-more > .t { background-image: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in oklab, var(--h3d-ghost) 22%, transparent) 4px 8px); }
+.h3d-trace[data-state="ghost"] { stroke: color-mix(in oklab, var(--h3d-ghost) 30%, transparent); stroke-width: 1.2; stroke-dasharray: 2 5; }
+.h3d-lbl.is-ghost, .h3d-slbl.is-ghost {
+  font-weight: 500; border-style: dashed; border-color: color-mix(in oklab, var(--h3d-ghost) 50%, transparent);
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+  background: color-mix(in oklab, var(--color-base-100) 66%, transparent);
+}
+/* ihre Namen erst im gewählten Bereich (in dichten Bereichen erst beim Zeigen) — sonst stünde die Karte voller Schilder */
+.h3d-world .h3d-plat:not(.is-focus) .h3d-tw.is-ghost:not(:hover) .h3d-lbl,
+.h3d-world .h3d-plat[data-dense="1"] .h3d-tw.is-ghost:not(:hover):not(.is-sel) .h3d-lbl { display: none; }
+/* Leistung: auf der ganzen Karte steht Nicht Erfasstes nur als gestrichelter Platz auf der Plattform
+   (ein Rechteck in .h3d-traces statt fünf Flächen je Kästchen) — die Kästchen selbst und die
+   nicht erfassten Container wachsen erst im gewählten Bereich hoch. */
+.h3d-ghost-slot { fill: color-mix(in oklab, var(--h3d-ghost) 9%, transparent); stroke: color-mix(in oklab, var(--h3d-ghost) 55%, transparent);
+  stroke-width: 1; stroke-dasharray: 3 3; transition: opacity 0.35s ease; }
+.h3d-world[data-level="home"] .h3d-tw.is-ghost, .h3d-world[data-level="home"] .h3d-fl.is-ghost,
+.h3d-world[data-level="home"] .h3d-slbl.is-ghost { display: none; }
+.h3d-world:not([data-level="home"]) .h3d-ghost-slot { opacity: 0; }
+.h3d-tw.is-ghost { animation-delay: calc(var(--gi, 0) * 9ms + 60ms); }
+.h3d-tw.is-up:not(.is-ghost) { animation: none; }
+/* Ausgeblendetes (is-away) fällt nach dem Ausblenden ganz aus der Szene (app/static/home3d.js, `setAway`):
+   unsichtbare Flächen kosten im 3D-Kontext sonst weiter Rechenzeit */
+.h3d-world .is-gone { display: none !important; }
+/* Während Ziehen, Drehen und Zoomen stehen die Lichter still — die Kamera bekommt die Rechenzeit */
+.h3d-world.is-moving .h3d-pkt, .h3d-world.is-moving .h3d-link-flow, .h3d-world.is-moving .h3d-core-rings i,
+.h3d-world.is-moving .h3d-core-spin, .h3d-world.is-moving .h3d-glow, .h3d-world.is-moving .h3d-cube > i::after { animation-play-state: paused; }
+.h3d-plus { flex: none; width: 9px; text-align: center; font-size: 12px; font-weight: 700; line-height: 1; color: var(--h3d-ghost); }
+.h3d-tw.is-sel .h3d-plus, .h3d-slbl.is-sel .h3d-plus { color: inherit; }
+.h3d-ghost-tone { color: var(--h3d-ghost); border: 1px dashed color-mix(in oklab, var(--h3d-ghost) 60%, transparent);
+  background: color-mix(in oklab, var(--h3d-ghost) 7%, transparent); }
+.h3d-ghost-note { color: var(--color-base-content); border: 1px dashed color-mix(in oklab, var(--h3d-ghost) 45%, transparent);
+  background: color-mix(in oklab, var(--h3d-ghost) 6%, transparent); }
+.h3d-ghost-note svg { color: var(--h3d-ghost); }
+.h3d-legend i[data-s="ghost"] { background: color-mix(in oklab, var(--h3d-ghost) 10%, transparent); box-shadow: inset 0 0 0 1px var(--h3d-ghost); }
+.h3d.no-ghosts .h3d-legend-ghost { display: none; }
+.h3d-fl:hover, .h3d-fl.is-sel, .h3d-fl.is-hot { transform: translateZ(var(--z, 0px)) scale3d(1.22, 1.22, 1); }
+.h3d-fl.is-sel > i { box-shadow: inset 0 0 0 2px #fff; }
+.h3d-fl.is-more > .t { background-image: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in oklab, #000 22%, transparent) 4px 8px); }
+
+/* Suche: alles, was nicht passt, tritt zurück (nur auf Flächen, s.o.) */
+/* „Nur Auffälliges“: alles ohne Fehler oder Warnung tritt zurück (wie beim Suchfilter) */
+.h3d-world.only-attn .h3d-tw:not([data-state="error"]):not([data-state="warn"]):not(.is-focus) i { opacity: 0.13; }
+.h3d-world.only-attn .h3d-tw:not([data-state="error"]):not([data-state="warn"]):not(.is-focus) .h3d-lbl { opacity: 0.2; }
+.h3d-world.only-attn .h3d-tw:not([data-state="error"]):not([data-state="warn"]):not(.is-focus) .h3d-glow { opacity: 0; animation: none; }
+.h3d-world.has-filter .h3d-tw.is-dim i { opacity: 0.13; }
+.h3d-world.has-filter .h3d-tw.is-dim .h3d-lbl { opacity: 0.2; }
+.h3d-world.has-filter .h3d-tw.is-dim .h3d-glow { opacity: 0; animation: none; }
+
+/* Schilder: stehen immer zur Kamera (Drehung der Welt wird zurückgenommen) */
+.h3d-lbl, .h3d-glbl {
+  position: absolute; left: 50%; top: 50%; transform-origin: 0 0; white-space: nowrap; pointer-events: auto;
+  transform: translateZ(var(--z, 0px)) rotateZ(calc(var(--h3d-yaw) * -1)) rotateX(calc(var(--h3d-pitch) * -1))
+    scale(var(--h3d-ls)) translate(-50%, -100%);
+}
+.h3d-lbl {
+  display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 1.35; letter-spacing: 0.01em;
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-base-100) 88%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  box-shadow: 0 4px 12px -6px color-mix(in oklab, #000 45%, transparent);
+}
+.h3d-tw.is-sel .h3d-lbl { color: var(--color-primary-content); background: var(--color-primary); border-color: transparent; }
+.h3d-lbl, .h3d-glbl, .h3d-slbl, .h3d-traces { transition: opacity 0.35s ease; }
+/* Schild der Maschine: hebt sich mit, wenn der Turm aufgeht; mit jeder Ebene steht mehr darauf */
+.h3d-lift { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translateZ(var(--zc, 0px));
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1.1); }
+.h3d-tw.is-open .h3d-lift { transform: translateZ(var(--zo, 0px)); }
+.h3d-lbl small { display: none; font-weight: 500; opacity: 0.65; }
+.h3d-plat.is-focus .h3d-more-g { display: inline; }
+.h3d-tw.is-open .h3d-more-g { display: none; }
+.h3d-tw.is-open .h3d-more-m { display: inline; opacity: 0.8; }
+.h3d-tw.is-open .h3d-lbl { font-size: 12.5px; padding: 3px 11px 3px 8px; }
+/* Namen der Dienste: rechts neben den Stockwerken des geöffneten Turms */
+.h3d-slbl {
+  position: absolute; left: 50%; top: 50%; transform-origin: 0 0; white-space: nowrap; opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: 5px; padding: 1.5px 8px 1.5px 6px; border-radius: 6px;
+  font-size: 11px; font-weight: 600; line-height: 1.35; color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-base-100) 90%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  box-shadow: 0 4px 12px -6px color-mix(in oklab, #000 45%, transparent);
+  transform: translateZ(var(--z, 0px)) rotateZ(calc(var(--h3d-yaw) * -1)) rotateX(calc(var(--h3d-pitch) * -1))
+    translate(46px, 0) scale(var(--h3d-ls)) translate(0, -50%);
+}
+.h3d-slbl::before { content: ""; position: absolute; right: 100%; top: 50%; width: 12px; border-top: 1px solid color-mix(in oklab, var(--color-base-content) 35%, transparent); }
+.h3d-slbl small { font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; opacity: 0.6; }
+.h3d-tw.is-open .h3d-slbl { opacity: 1; pointer-events: auto; cursor: pointer; transition-delay: 0.25s; }
+.h3d-slbl:hover, .h3d-slbl.is-hot { border-color: var(--color-primary); }
+.h3d-slbl.is-sel { color: var(--color-primary-content); background: var(--color-primary); border-color: transparent; }
+.h3d-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--s-none); }
+.h3d-dot[data-s="ok"], .h3d-legend i[data-s="ok"] { background: var(--s-ok); }
+.h3d-dot[data-s="warn"], .h3d-legend i[data-s="warn"] { background: var(--s-warn); }
+.h3d-dot[data-s="error"], .h3d-legend i[data-s="error"] { background: var(--s-error); }
+.h3d-dot[data-s="off"], .h3d-legend i[data-s="off"] { background: var(--s-off); }
+.h3d-glbl {
+  display: flex; align-items: center; gap: 7px; padding: 4px 11px 4px 8px; border-radius: 9px; --z: -8px;
+  font-size: 13px; font-weight: 650; color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-base-100) 82%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ga) 55%, transparent);
+  box-shadow: 0 8px 22px -10px color-mix(in oklab, var(--ga) 70%, transparent);
+}
+.h3d-glbl svg { color: var(--ga); }
+.h3d-glbl small { font-size: 10.5px; font-weight: 500; opacity: 0.6; }
+/* an der Ecke, die der Kamera am nächsten ist — ein Stück vor der Plattform, damit es keinen Turm verdeckt */
+.h3d-world[data-corner="sw"] .h3d-glbl { left: -30px; top: calc(100% + 30px); }
+.h3d-world[data-corner="se"] .h3d-glbl { left: calc(100% + 30px); top: calc(100% + 30px); }
+.h3d-world[data-corner="ne"] .h3d-glbl { left: calc(100% + 30px); top: -30px; }
+.h3d-world[data-corner="nw"] .h3d-glbl { left: -30px; top: -30px; }
+.h3d-core-lbl { left: 0; top: 0; --z: 96px; }
+/* Gruppen: gestrichelter Rahmen um Plattformen derselben Art (Proxmox-Hosts, mehrere Netze …), Schild außen dran */
+.h3d-frame { fill: color-mix(in oklab, var(--color-base-content) 2.5%, transparent);
+  stroke: color-mix(in oklab, var(--color-base-content) 32%, transparent); stroke-width: 1.6; stroke-dasharray: 7 6;
+  stroke-linejoin: round; transition: opacity 0.45s ease; }
+.h3d-frame-lbl {
+  position: absolute; transform-origin: 0 0; white-space: nowrap; pointer-events: none; --z: 2px;
+  transform: translateZ(var(--z)) rotateZ(calc(var(--h3d-yaw) * -1)) rotateX(calc(var(--h3d-pitch) * -1))
+    scale(var(--h3d-ls)) translate(-50%, -50%);
+  display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 8px;
+  font-size: 11.5px; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  background: color-mix(in oklab, var(--color-base-100) 85%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--color-base-content) 35%, transparent);
+  transition: opacity 0.45s ease;
+}
+.h3d-frame, .h3d-frame-lbl { --ga: var(--color-primary); }
+.h3d-frame[data-kind="standalone"], .h3d-frame-lbl[data-kind="standalone"] { --ga: var(--color-accent); }
+.h3d-frame[data-kind="loose"], .h3d-frame-lbl[data-kind="loose"] { --ga: var(--color-warning); }
+.h3d-frame[data-kind="external"], .h3d-frame-lbl[data-kind="external"] { --ga: var(--color-secondary); }
+.h3d-frame[data-kind="network"], .h3d-frame-lbl[data-kind="network"] { --ga: var(--color-info); }
+.h3d-frame { stroke: color-mix(in oklab, var(--ga) 55%, transparent); fill: color-mix(in oklab, var(--ga) 4%, transparent); }
+.h3d-frame-lbl { border-color: color-mix(in oklab, var(--ga) 55%, transparent); }
+.h3d-frame-lbl svg { color: var(--ga); }
+.h3d-frame-lbl small { font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.7; }
+/* nur auf der ganzen Karte — beim Hineinfahren steht ohnehin nur ein Bereich da */
+.h3d-world:not([data-level="home"]) .h3d-frame, .h3d-world:not([data-level="home"]) .h3d-frame-lbl { opacity: 0; }
+.h3d-world.no-labels .h3d-frame-lbl { display: none; }
+
+/* Hineinfahren: alles außerhalb der gewählten Ebene verschwindet (nur auf Flächen/Schildern, s.o.) */
+.h3d-plat.is-away, .h3d-plat.is-away *, .h3d-tw.is-away, .h3d-tw.is-away * { pointer-events: none !important; }
+.h3d-plat.is-away i, .h3d-tw.is-away i { opacity: 0; }
+.h3d-plat.is-away .h3d-lbl, .h3d-plat.is-away .h3d-glbl, .h3d-plat.is-away .h3d-traces, .h3d-tw.is-away .h3d-lbl { opacity: 0; }
+.h3d-plat.is-away .h3d-glow, .h3d-tw.is-away .h3d-glow { animation: none; }
+
+/* Leiterbahnen auf der Plattform und Datenpakete */
+.h3d-traces { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; transform: translateZ(0.6px); }
+.h3d-trace {
+  fill: none; stroke: color-mix(in oklab, var(--ga) 26%, transparent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+  transition: opacity 0.45s ease, stroke 0.45s ease;
+}
+.h3d-plat.is-focus .h3d-trace { stroke: color-mix(in oklab, var(--ga) 55%, transparent); }
+.h3d-trace[data-state="error"] { stroke: color-mix(in oklab, var(--s-error) 60%, transparent); stroke-dasharray: 3 6; }
+.h3d-trace.is-away { opacity: 0.12; }
+.h3d-pkt {
+  --pc: var(--color-primary);
+  position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; offset-rotate: 0deg;
+  transform: translateZ(5px); animation: h3d-pkt var(--dur, 3s) linear var(--delay, 0s) infinite;
+}
+.h3d-pkt.is-back { --pc: var(--color-accent); animation-direction: reverse; }
+@keyframes h3d-pkt { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+.h3d-pkt > i {
+  position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 2.5px;
+  background: color-mix(in oklab, var(--pc), #fff 35%);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--pc) 60%, transparent), 0 0 12px 3px color-mix(in oklab, var(--pc) 75%, transparent);
+  transform: rotateZ(calc(var(--h3d-yaw) * -1)) rotateX(calc(var(--h3d-pitch) * -1)) scale(var(--h3d-ls));
+}
+.h3d-pkt.is-away { display: none; }
+.h3d-plat-top > .h3d-pkt { display: none; }   /* auf der Plattform erst, wenn der Bereich gewählt ist */
+.h3d-plat.is-focus .h3d-plat-top > .h3d-pkt:not(.is-away) { display: block; }
+/* am geöffneten Turm: Steigleitung links, Pakete hinauf zu den Diensten */
+.h3d-riser { position: absolute; left: -8px; top: 50%; width: 0; height: 0; display: none; }
+.h3d-tw.is-open .h3d-riser { display: block; }
+.h3d-riser-line {
+  position: absolute; left: -1px; width: 2px; border-radius: 2px; transform-origin: 50% 100%;
+  background: linear-gradient(to top, color-mix(in oklab, var(--color-primary) 75%, transparent), color-mix(in oklab, var(--color-primary) 15%, transparent));
+  transform: rotateZ(calc(var(--h3d-yaw) * -1)) rotateX(-90deg);
+}
+.h3d-pkt-up { animation-name: h3d-pkt-up; animation-timing-function: ease-in; }
+@keyframes h3d-pkt-up { from { transform: translateZ(0); } to { transform: translateZ(var(--rz)); } }
+.h3d-world.no-labels .h3d-lbl:not(.h3d-core-lbl), .h3d-world.is-far .h3d-lbl:not(.h3d-core-lbl) { display: none; }
+.h3d-world .h3d-tw.is-sel .h3d-lbl, .h3d-world .h3d-tw:hover .h3d-lbl { display: flex; }
+
+/* Bedienelemente über der Bühne */
+.h3d-overlay { position: absolute; z-index: 2; }
+.h3d-search { left: 0.75rem; top: 0.75rem; }
+.h3d-back { left: 0.75rem; top: 3.25rem; animation: h3d-panel-in 0.3s ease; }
+.h3d-back .btn { max-width: 15rem; background: color-mix(in oklab, var(--color-base-100) 82%, transparent); backdrop-filter: blur(8px); }
+.h3d-tools { right: 0.75rem; top: 0.75rem; display: flex; gap: 0.35rem; }
+.h3d-tools .btn { background: color-mix(in oklab, var(--color-base-100) 80%, transparent); backdrop-filter: blur(8px); }
+.h3d-tools .btn[aria-pressed="false"] { opacity: 0.55; }
+.h3d-legend {
+  left: 0.75rem; bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.35rem 0.7rem;
+  border-radius: 999px; font-size: 0.7rem; color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  background: color-mix(in oklab, var(--color-base-100) 75%, transparent); backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent); max-width: calc(100% - 1.5rem);
+}
+.h3d-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.h3d-legend i { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 2px; background: var(--s-none); }
+.h3d-hint { right: 0.9rem; bottom: 0.9rem; font-size: 0.68rem; color: color-mix(in oklab, var(--color-base-content) 45%, transparent); pointer-events: none; }
+@media (max-width: 1500px) { .h3d-hint { display: none; } }   /* daneben steht die Legende */
+@media (max-width: 560px) {
+  .h3d-search { right: 0.75rem; }
+  .h3d-search .input { width: 100%; }
+  .h3d-tools { top: 3.25rem; }
+  .h3d-back .btn { max-width: 9.5rem; }
+}
+/* Info-Karte: beim Zeigen (Maus) bzw. nach dem ersten Tipp (Finger) */
+.h3d-tip {
+  position: absolute; z-index: 3; width: 17rem; max-width: calc(100% - 1rem); padding: 0.65rem 0.75rem; border-radius: 0.85rem;
+  pointer-events: none; color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-base-100) 93%, transparent); backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  box-shadow: 0 18px 40px -16px color-mix(in oklab, #000 60%, transparent);
+  animation: h3d-tip-in 0.16s ease;
+}
+@keyframes h3d-tip-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* Seitenleiste */
+.h3d-panel { display: flex; flex-direction: column; overflow: hidden; }
+.h3d-panel-scroll { flex: 1; overflow-y: auto; padding: 0.35rem 0.5rem 0.75rem; }
+.h3d-row {
+  display: flex; width: 100%; align-items: center; gap: 0.7rem; padding: 0.5rem 0.6rem; border-radius: 0.65rem; text-align: left;
+  transition: background-color 0.15s ease, transform 0.15s ease; cursor: pointer;
+}
+.h3d-row:hover { background: color-mix(in oklab, var(--color-base-content) 6%, transparent); }
+.h3d-row:hover .h3d-chev { transform: translateX(2px); opacity: 0.8; }
+.h3d-row.is-hl { background: color-mix(in oklab, var(--color-primary) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 45%, transparent); }
+.h3d-chev { opacity: 0.35; transition: transform 0.15s ease, opacity 0.15s ease; }
+.h3d-bar { display: flex; height: 4px; overflow: hidden; border-radius: 99px; background: color-mix(in oklab, var(--color-base-content) 10%, transparent); }
+.h3d-bar i { display: block; height: 100%; }
+.h3d-section { padding: 0.9rem 0.6rem 0.3rem; font-size: 0.68rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 45%, transparent); }
+.h3d-panel-in { animation: h3d-panel-in 0.3s ease; }
+@keyframes h3d-panel-in { from { opacity: 0; transform: translateX(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .h3d-tw, .h3d-core-rings i, .h3d-core-spin, .h3d-link-flow, .h3d-glow, .h3d-panel-in, .h3d-world i::after { animation: none !important; }
+  .h3d-pkt { display: none !important; }
+  .h3d-world.is-anim { transition: none; }
+}
+
+/* iOS-Widgets (Seiten /widgets): die Vorschau sieht aus wie das Widget auf dem iPhone, nicht wie
+   der Hub — feste Maße in Pixeln, Systemschrift, Farben kommen als Wertepaar vom Server und werden
+   von static/widgets.js gesetzt. Die Bühne dahinter deutet Home- bzw. Sperrbildschirm an. */
+.widget-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: linear-gradient(160deg, #dbe4f3, #f0ebe4);
+  padding: 1.25rem 0.75rem 0.75rem;
+}
+.widget-stage[data-mode="dark"] {
+  background: linear-gradient(160deg, #1b2233, #0c0e13);
+}
+.widget-stage.widget-stage-lock {
+  background: linear-gradient(180deg, #1c3d6e, #3a2458);
+}
+.widget-canvas {
+  display: flex;
+  width: 100%;
+  min-height: 170px;
+  align-items: center;
+  justify-content: center;
+}
+.widget-preview {
+  display: flex;
+  box-sizing: border-box;
+  max-width: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 12px 14px;
+  box-shadow: 0 10px 26px -12px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.06);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", system-ui, sans-serif;
+  line-height: 1.25;
+  text-align: left;
+}
+.widget-preview[data-size="small"] { width: 170px; height: 170px; }
+.widget-preview[data-size="medium"] { width: 340px; height: 170px; }
+.widget-preview[data-size="large"] { width: 340px; height: 355px; }
+.widget-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.widget-big {
+  overflow: hidden;
+  white-space: nowrap;
+  /* auf Apple-Geräten die runde Systemschrift, wie im Widget */
+  font-family: ui-rounded, -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Inter Variable", system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.widget-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.widget-row > :first-child {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-row > :last-child {
+  flex: none;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.widget-bar {
+  height: 6px;
+  flex: none;
+  overflow: hidden;
+  margin: 4px 0;
+  border-radius: 3px;
+}
+.widget-bar > i {
+  display: block;
+  min-width: 6px;
+  height: 100%;
+  border-radius: 3px;
+}
+.widget-spacer {
+  flex: 1;
+}
+.widget-foot {
+  margin-top: 4px;
+  font-size: 9px;
+}
+.widget-lock-rect {
+  width: 170px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.15);
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #fff;
+}
+.widget-lock-rect p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-lock-inline {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  color: rgb(255 255 255 / 0.9);
+}
+.widget-lock-ring {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border-radius: 9999px;
+}
+.widget-lock-ring > span {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border-radius: 9999px;
+  background: #2b2f5e;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+/* Umschalter „Hell / Dunkel“ unter der Vorschau: wie das iPhone gerade eingestellt wäre */
+.widget-modes {
+  display: inline-flex;
+  border-radius: 9999px;
+  background: rgb(120 120 128 / 0.22);
+  padding: 2px;
+}
+.widget-modes button {
+  cursor: pointer;
+  border-radius: 9999px;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: #3a3a3c;
+}
+.widget-stage[data-mode="dark"] .widget-modes button,
+.widget-stage-lock .widget-modes button {
+  color: #e5e5ea;
+}
+.widget-modes button[aria-pressed="true"] {
+  background: #fff;
+  color: #000;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+.widget-stage[data-mode="dark"] .widget-modes button[aria-pressed="true"],
+.widget-stage-lock .widget-modes button[aria-pressed="true"] {
+  background: #636366;
+  color: #fff;
+}
+.widget-stage-lock .widget-modes {
+  visibility: hidden; /* der Sperrbildschirm kennt kein Hell und Dunkel — den Platz aber halten */
+}
+
+/* Größenwahl: sechs Knöpfe, drei je Reihe — die erste Spalte so breit wie „Sperrbildschirm“ */
+.widget-sizes {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.4rem;
+}
+.widget-size {
+  position: relative;
+  cursor: pointer;
+}
+.widget-size input {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.widget-size span {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: var(--color-base-100);
+  padding: 0.3rem 0.4rem;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.widget-size:hover span {
+  border-color: color-mix(in oklab, var(--color-primary) 50%, var(--color-base-300));
+}
+.widget-size input:checked + span {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  font-weight: 500;
+  color: var(--color-primary-content);
+}
+.widget-size input:focus-visible + span {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* Bausteine im Editor: eine Zeile je Baustein mit Verschieben und Entfernen */
+.widget-item {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  padding: 0.45rem 0;
+}
+.widget-item:first-child {
+  padding-top: 0;
+}
+
+/* Anleitung in drei Schritten */
+.widget-steps {
+  display: grid;
+  gap: 1rem 1.5rem;
+  font-size: 0.875rem;
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+}
+@media (min-width: 64rem) {
+  .widget-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.widget-steps li {
+  display: flex;
+  gap: 0.75rem;
+}
+.widget-steps li > span {
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  flex: none;
+  place-items: center;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+/* --- Was ist neu: Versionen als Zeitleiste ------------------------------------------- */
+.whatsnew { position: relative; display: grid; gap: 1rem; padding-left: 1.75rem; }
+.whatsnew::before {
+  content: ""; position: absolute; left: 0.45rem; top: 1.4rem; bottom: 1.4rem; width: 2px;
+  background: var(--color-base-300); border-radius: 1px;
+}
+.whatsnew-release { position: relative; }
+.whatsnew-mark {
+  position: absolute; left: -1.75rem; top: 1.05rem; width: 1rem; height: 1rem; border-radius: 9999px;
+  background: var(--color-base-100); border: 2px solid var(--color-base-300);
+}
+.whatsnew-mark-new { border-color: var(--color-primary); background: var(--color-primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 18%, transparent); }
+
+/* --- Markdown aus fremder Hand (Versionshinweise, app/markdown_lite.py) ------------------ */
+.md { font-size: 0.875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h3, .md h4, .md h5, .md h6 { margin: 1rem 0 0.35rem; font-weight: 600; }
+.md h3 { font-size: 1rem; }
+.md p { margin: 0.5rem 0; }
+.md ul, .md ol { margin: 0.4rem 0; padding-left: 1.4rem; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li { margin: 0.15rem 0; }
+.md li.md-nested { margin-left: 1.25rem; list-style-type: circle; }
+.md code { font-family: var(--font-mono); font-size: 0.8em; background: var(--color-base-200); border-radius: 0.3rem; padding: 0.1em 0.35em; }
+.md pre { margin: 0.6rem 0; padding: 0.7rem 0.85rem; background: var(--color-base-200); border-radius: 0.5rem; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md hr { margin: 0.9rem 0; border-color: var(--color-base-300); }

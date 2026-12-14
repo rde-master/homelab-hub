@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Protokoll — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Protokoll', 'Kategorie/Zeitraum filtern auf dem Server, das Textfeld durchsucht schnell das geladene Ergebnis.') }}
+
+<div class="panel">
+  <form method="get" action="{{ u('/audit') }}" class="flex flex-wrap items-end gap-3 border-b border-base-300 p-3 sm:px-5">
+    <label class="flex flex-col gap-1">
+      <span class="text-xs font-medium text-base-content/60">Kategorie</span>
+      <select class="select select-sm w-48" id="category" name="category">
+        <option value="">alle Kategorien</option>
+        {% for c in categories %}
+        <option value="{{ c }}" {{ 'selected' if category == c }}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs font-medium text-base-content/60">Von</span>
+      <input type="datetime-local" class="input input-sm w-52" id="since" name="since" value="{{ since or '' }}">
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs font-medium text-base-content/60">Bis</span>
+      <input type="datetime-local" class="input input-sm w-52" id="until" name="until" value="{{ until or '' }}">
+    </label>
+    <button type="submit" class="btn btn-sm">Filtern</button>
+    <div class="ml-auto">{{ ui.filter('#audit-table') }}</div>
+  </form>
+
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="audit-table">
+      <thead>
+        <tr><th>Zeit</th><th>Kategorie</th><th>Ereignis</th><th>Wer</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+      {% for e in entries %}
+        <tr>
+          <td class="text-xs whitespace-nowrap text-base-content/60 tabular-nums" data-sort-value="{{ e.ts }}" title="{{ e.ts }}">{{ e.ts | dt }}</td>
+          <td><span class="badge badge-ghost badge-sm">{{ e.category }}</span></td>
+          <td class="font-medium">{{ e.event }}</td>
+          <td class="text-base-content/70">{{ e.actor or '—' }}</td>
+          <td><code class="detail-json text-base-content/60">{{ e.detail }}</code></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="empty-row">Keine Einträge.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Backup-Historie — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Backup-Historie', 'Jeder Sicherungslauf mit vollständigem Log: Datei-Backups der Maschinen und alles, was der Hub in Dockhand auslöst — Sicherung, Wiederherstellung, Prüfung, Wartung, Snapshots löschen.') %}
+  <a href="{{ u('/backup/files') }}" class="btn btn-ghost btn-sm">{{ icon('folder') }}Datei-Backup</a>
+  <a href="{{ u('/backup/dockhand') }}" class="btn btn-ghost btn-sm">{{ icon('container') }}Dockhand-Backup</a>
+{% endcall %}
+{{ ui.flash(request.query_params.get('msg'), request.query_params.get('error')) }}
+
+<form method="get" action="{{ u('/backup/history') }}" class="mb-4 flex flex-wrap items-end gap-3">
+  <label class="field mb-0"><span class="field-label">Art</span>
+    <select class="select select-sm" name="art" onchange="this.form.submit()">
+      <option value="" {{ 'selected' if not kind }}>alle</option>
+      <option value="file" {{ 'selected' if kind == 'file' }}>Datei-Backup</option>
+      <option value="dockhand" {{ 'selected' if kind == 'dockhand' }}>Dockhand (alles)</option>
+      {% for k, label in kind_labels.items() if k.startswith('dockhand_') %}<option value="{{ k }}" {{ 'selected' if kind == k }}>– {{ label }}</option>{% endfor %}
+    </select></label>
+  <label class="field mb-0"><span class="field-label">Status</span>
+    <select class="select select-sm" name="status" onchange="this.form.submit()">
+      <option value="">alle</option>
+      {% for s, label in labels.items() %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <noscript><button class="btn btn-sm">Filtern</button></noscript>
+</form>
+
+<div class="panel">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Start</th><th>Art</th><th>Was</th><th>Wo</th><th>Ergebnis</th><th>Dauer</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td class="whitespace-nowrap text-sm"><a class="link" href="{{ u('/backup/runs/' ~ r.id) }}">{{ r.created_at | dt }}</a>
+            <div class="text-xs text-base-content/50">{{ 'Zeitplan' if r.trigger == 'schedule' else (r.actor or 'von Hand') }}{{ ' · Probelauf' if r.dry_run }}</div></td>
+          <td class="text-sm">{{ kind_labels.get(r.kind, r.kind) }}</td>
+          <td>{{ r.label }}</td>
+          <td class="text-sm">{{ r.target or '' }}</td>
+          <td class="max-w-md text-sm">{% if r.kind == 'file' and r.summary %}{{ summary_text(r.summary, r.dry_run) }}{% endif %}
+            {% if r.error %}<div class="truncate text-xs text-error" title="{{ r.error }}">{{ r.error }}</div>{% endif %}</td>
+          <td class="whitespace-nowrap text-sm tabular-nums">{{ duration(r) }}</td>
+          <td><a href="{{ u('/backup/runs/' ~ r.id) }}">{{ ui.dot_badge(labels.get(r.status, r.status), variants.get(r.status, 'neutral')) }}</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty-row">Keine Läufe{{ ' mit diesem Filter' if kind or status }}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if more %}
+<div class="mt-4 flex justify-center">
+  <a class="btn btn-sm" href="{{ u('/backup/history?' ~ {'art': kind, 'status': status, 'vor': runs[-1].id} | urlencode) }}">Ältere Läufe</a>
+</div>
+{% endif %}
+<p class="hint mt-4">Läufe bleiben so lange wie die Abgleich-Läufe (Einstellungen → Aufbewahrung); der jeweils letzte Lauf eines Jobs bleibt immer.</p>
+{% endblock %}

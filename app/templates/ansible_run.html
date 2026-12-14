@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ run.playbook }} — Homelab Hub{% endblock %}
+{% block content %}
+{% set names = hosts | map(attribute='name') | list %}
+{% call ui.header(run.playbook, sub=run.repo_label ~ (' · Commit ' ~ run.commit_id if run.commit_id else '')) %}
+  <span id="run-status">{{ ui.dot_badge({'success': 'erfolgreich', 'failed': 'fehlgeschlagen', 'running': 'läuft', 'queued': 'wartet'}.get(run.status, run.status), {'success': 'success', 'failed': 'error', 'running': 'info', 'queued': 'neutral'}.get(run.status, 'neutral')) }}</span>
+  {% if finished %}
+  <form method="post" action="{{ u('/ansible/runs/' ~ run.id ~ '/rerun') }}" onsubmit="return confirm('Playbook nochmal auf denselben Maschinen ausführen?')">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('refresh-cw') }}Nochmal ausführen</button>
+  </form>
+  {% endif %}
+  <a href="{{ u('/ansible') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Alle Läufe</a>
+{% endcall %}
+
+{{ ui.flash(msg, error) }}
+<div class="panel mb-5">
+  <dl class="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <div><dt class="text-xs text-base-content/50">Maschinen</dt><dd>{{ names | join(', ') }}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Zugangsdaten</dt><dd>{{ run.credential_label }}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Gestartet</dt><dd>{{ run.created_at | dt }} · {{ 'Zeitplan' if run.trigger == 'schedule' else (run.actor or 'manuell') }}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Modus</dt><dd>{{ 'Prüfmodus (--check --diff)' if run.check_mode else 'Ausführen' }}</dd></div>
+  </dl>
+</div>
+
+<pre id="ansible-output" class="ansible-output">{{ run.output }}</pre>
+
+{% if not finished %}
+<script>
+(function () {
+  var out = document.getElementById("ansible-output");
+  var status = document.getElementById("run-status");
+  var offset = {{ run.output | length }};
+  var url = {{ u('/ansible/runs/' ~ run.id ~ '/output') | tojson }};
+  function tick() {
+    fetch(url + "?offset=" + offset, { credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.text) {
+          var stick = out.scrollTop + out.clientHeight >= out.scrollHeight - 40;
+          out.appendChild(document.createTextNode(d.text));
+          if (stick) out.scrollTop = out.scrollHeight;
+        }
+        offset = d.length;
+        if (d.finished) { location.reload(); } else { setTimeout(tick, 1500); }
+      })
+      .catch(function () { setTimeout(tick, 4000); });
+  }
+  out.scrollTop = out.scrollHeight;
+  setTimeout(tick, 1000);
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,49 @@
+{# Gemeinsame Felder für „Starten“ und „Zeitplan“: Quelle, Playbook, Zugangsdaten, Maschinen.
+   Erwartet repos, repo, playbooks, repo_error, credentials, hosts, preselected,
+   selected_playbook, selected_credential und `repo_switch_url`. #}
+<div class="form-grid">
+  <div class="field">
+    <label class="field-label" for="repo_id">Playbook-Quelle</label>
+    <select class="select w-full" id="repo_id" name="repo_id" onchange="location.href='{{ repo_switch_url }}'.replace('__', this.value)">
+      {% for r in repos %}<option value="{{ r.id }}" {{ 'selected' if repo and r.id == repo.id }}>{{ r.label }} ({{ r.project }} @ {{ r.branch }})</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label class="field-label" for="playbook">Playbook</label>
+    <select class="select w-full font-mono" id="playbook" name="playbook" required>
+      {% for p in playbooks %}<option value="{{ p }}" {{ 'selected' if p == selected_playbook }}>{{ p }}</option>{% endfor %}
+    </select>
+    {% if repo_error %}<p class="hint text-error">{{ repo_error }}</p>
+    {% elif not playbooks %}<p class="hint">Keine Playbooks gefunden — unter „Playbook-Quellen“ den Abruf prüfen.</p>{% endif %}
+  </div>
+  <div class="field">
+    <label class="field-label" for="credential_id">Zugangsdaten</label>
+    <select class="select w-full" id="credential_id" name="credential_id" required>
+      {% for c in credentials %}<option value="{{ c.id }}" {{ 'selected' if c.id == selected_credential }}>{{ c.label }} ({{ c.username }})</option>{% endfor %}
+    </select>
+  </div>
+</div>
+
+<div class="field mt-4">
+  <span class="field-label">Maschinen</span>
+  <div class="mb-2 flex items-center gap-3">
+    {{ ui.filter('#ansible-hosts') }}
+    <button type="button" class="btn btn-ghost btn-xs" onclick="document.querySelectorAll('#ansible-hosts input[type=checkbox]').forEach(function (c) { if (c.closest('tr').style.display !== 'none') c.checked = true; })">alle sichtbaren</button>
+    <button type="button" class="btn btn-ghost btn-xs" onclick="document.querySelectorAll('#ansible-hosts input[type=checkbox]').forEach(function (c) { c.checked = false; })">keine</button>
+  </div>
+  <div class="overflow-x-auto rounded-box border border-base-300">
+    <table class="data-table" id="ansible-hosts">
+      <tbody>
+      {% for h in hosts %}
+        <tr>
+          <td class="w-10"><input type="checkbox" class="checkbox checkbox-sm" name="entry_id" value="{{ h.id }}" id="host-{{ h.id }}" {{ 'checked' if h.id in preselected }}></td>
+          <td><label for="host-{{ h.id }}" class="cursor-pointer font-medium">{{ h.name }}</label></td>
+          <td class="font-mono text-xs text-base-content/60">{{ h.target_address or '' }}</td>
+        </tr>
+      {% else %}
+        <tr><td class="empty-row">Keine aktiven Maschinen.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

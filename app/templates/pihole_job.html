@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Pi-hole-Auftrag #{{ job.id }} — Homelab Hub{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+{% set title = ('Probelauf' if job.dry_run else 'Sync') if job.kind == 'sync' else 'Gravity · ' ~ (target.label if target else 'gelöschtes Ziel') %}
+{% call ui.header(title, sub='Auftrag #' ~ job.id ~ ' · ' ~ job.trigger) %}
+  <a href="{{ u('/pihole') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Pi-hole-Sync</a>
+  {% if job.kind == 'sync' and job.dry_run and not running %}
+  <form method="post" action="{{ u('/pihole/sync') }}">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('shuffle') }}Jetzt synchronisieren</button>
+  </form>
+  {% endif %}
+{% endcall %}
+
+<div class="mb-5 flex flex-wrap items-center gap-3 text-sm">
+  {% if running %}<span class="badge badge-info badge-soft gap-1.5"><span class="loading loading-spinner loading-xs"></span>{{ 'wartet' if job.status == 'queued' else 'läuft' }}</span>
+  {% else %}{{ ui.run_status_badge(job.status) }}{% endif %}
+  <span class="text-base-content/60">gestartet {{ job.created_at | dt }}{% if job.finished_at %} · beendet {{ job.finished_at | dt }}{% endif %}{% if job.actor %} · {{ job.actor }}{% endif %}</span>
+</div>
+
+{% if summary %}
+<div class="panel mb-5 overflow-x-auto">
+  <table class="data-table">
+    <thead><tr><th>Replika</th><th class="text-end">{{ 'würde anlegen' if job.dry_run else 'angelegt' }}</th><th class="text-end">{{ 'würde ändern' if job.dry_run else 'geändert' }}</th><th class="text-end">{{ 'würde löschen' if job.dry_run else 'gelöscht' }}</th><th>Fehler</th></tr></thead>
+    <tbody>
+    {% for tid, s in summary.items() %}
+      <tr>
+        <td class="font-medium">{{ s.label }}</td>
+        <td class="text-end tabular-nums">{{ s['create'] if 'create' in s else '—' }}</td>
+        <td class="text-end tabular-nums">{{ s['update'] if 'update' in s else '—' }}</td>
+        <td class="text-end tabular-nums">{{ s['delete'] if 'delete' in s else '—' }}</td>
+        <td class="text-xs text-error">{% for e in s.errors %}<div>{{ e }}</div>{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-header">Protokoll</div>
+  <pre class="max-h-[70vh] overflow-auto whitespace-pre-wrap break-all p-5 font-mono text-xs leading-relaxed">{{ job.output or ('Wartet auf den Start …' if running else '—') }}</pre>
+</div>
+{% endblock %}

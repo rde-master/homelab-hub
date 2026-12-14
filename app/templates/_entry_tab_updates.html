@@ -1,0 +1,101 @@
+{# Reiter „Updates“: System im Linux Update Dashboard anlegen oder umstellen. #}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="hint mt-0 max-w-2xl">
+    Systeme im Update-Dashboard werden über ihren Hostnamen zugeordnet (Name oder Adresse der Maschine).
+    Paket-Updates und — bei Docker-Maschinen — Image-Updates der Container erscheinen auf Übersicht, Liste und Topologie.
+  </p>
+  <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu laden</button>
+</div>
+
+{% if docker %}
+<section class="subsection">
+  <h2 class="subsection-title">
+    {{ icon('container', 'size-4 text-base-content/60') }}Docker-Container
+    <span class="ml-2 text-xs font-normal text-base-content/50">Dockhand · {{ docker.environment }}{{ '' if docker.linked else ' (über die Adresse zugeordnet)' }}</span>
+    <a href="{{ u('/dockhand/' ~ docker.connection_id ~ '/browse') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Alle Container</a>
+  </h2>
+  {% set job = docker_job %}
+  {% if job and job.state == 'running' %}
+    {% call ui.alert('info', 'Aktualisierung läuft') %}{{ job.names | join(', ') }} — Dockhand zieht die Images und legt die Container neu an.
+      <button type="button" class="link" data-tab-reload>Stand neu laden</button>{% endcall %}
+  {% elif job and job.state == 'failed' %}
+    {% call ui.alert('error', 'Letzte Aktualisierung fehlgeschlagen') %}{{ job.error }}{% endcall %}
+  {% elif job and job.state == 'done' %}
+    {% call ui.alert('success', 'Aktualisiert') %}{{ job.results | map(attribute='name') | join(', ') }}{% endcall %}
+  {% endif %}
+  {% if docker.count %}
+  <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/updates/containers') }}" data-progress="Container aktualisieren"
+        onsubmit="return confirm('Ausgewählte Container jetzt mit dem neuen Image neu anlegen? Sie sind dabei kurz nicht erreichbar.')">
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      {{ ui.dot_badge(docker.count ~ ' Image-Update' ~ ('' if docker.count == 1 else 's'), 'warning') }}
+      {% for c in docker.containers %}
+      <label class="badge badge-soft badge-sm cursor-pointer gap-1.5 font-medium" title="{{ c.image }}">
+        <input type="checkbox" class="checkbox checkbox-xs" name="container" value="{{ c.id }}" checked>{{ c.name }}
+      </label>
+      {% endfor %}
+      <button type="submit" class="btn btn-warning btn-soft btn-xs ml-auto" {{ 'disabled' if job and job.state == 'running' }}>
+        {{ icon('refresh-cw', 'size-3.5') }}Ausgewählte aktualisieren</button>
+    </div>
+    <p class="hint">Dockhand zieht das neue Image und legt den Container mit denselben Einstellungen neu an (das Token braucht dort das Recht „create“).</p>
+  </form>
+  {% else %}
+  <div class="flex flex-wrap items-center gap-3 text-sm">
+    {{ ui.dot_badge('aktuell', 'success') }}
+    <span class="text-base-content/60">Kein Image-Update offen{% if docker.total is not none %} · {{ docker.total }} Container{% endif %}.</span>
+  </div>
+  {% endif %}
+  <p class="hint">Stand {{ update_age or 'noch nicht geladen' }}. Dockhand prüft die Images nach seinem eigenen Zeitplan.</p>
+</section>
+{% endif %}
+
+{% for row in connections %}
+{% set c = row.connection %}
+<section class="subsection">
+  <h2 class="subsection-title">
+    {{ icon('package-check', 'size-4 text-base-content/60') }}{{ c.label }}
+    <a href="{{ u('/dashboards/' ~ c.id ~ '/browse') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Vergleich aller Maschinen</a>
+  </h2>
+  {% if row.error %}
+    {% call ui.alert('warning', 'Update-Dashboard nicht abrufbar') %}{{ row.error }}{% endcall %}
+  {% else %}
+  <div class="flex flex-wrap items-center gap-3 text-sm">
+    {% if row.system %}
+      {{ ui.dot_badge('mit Domainnamen hinterlegt' if row.status == 'domain' else 'mit IP hinterlegt', 'success' if row.status == 'domain' else 'warning') }}
+      <span class="font-medium">{{ row.system.name }}</span>
+      <span class="font-mono text-xs text-base-content/60">{{ row.system.hostname }}</span>
+      {% set n = row.system.updateCount or 0 %}
+      {{ ui.dot_badge((n ~ ' Update' ~ ('' if n == 1 else 's')) if n else 'aktuell', 'warning' if n else 'success') }}
+      <a href="{{ c.url.rstrip('/') }}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">{{ icon('external-link', 'size-3.5') }}Öffnen</a>
+      {% if n and credentials %}
+      <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/updates/packages') }}" class="flex items-center gap-1.5"
+            onsubmit="return confirm('Paket-Updates auf {{ entry.name }} jetzt einspielen? Es wird nicht automatisch neu gestartet.')">
+        <select name="credential_id" class="select select-xs w-40" aria-label="SSH-Zugangsdaten" required>
+          {% for cr in credentials %}<option value="{{ cr.id }}" {{ 'selected' if cr.id == default_credential }}>{{ cr.label }}</option>{% endfor %}
+        </select>
+        {% if snapshot_possible %}
+        <label class="flex cursor-pointer items-center gap-1.5 text-xs" title="Legt in Proxmox einen Snapshot des Gasts an, bevor das Update startet. Scheitert der Snapshot, startet das Update nicht.">
+          <input type="checkbox" class="checkbox checkbox-xs" name="snapshot">vorher Snapshot</label>
+        {% endif %}
+        <button type="submit" class="btn btn-warning btn-soft btn-xs">{{ icon('play', 'size-3.5') }}Pakete aktualisieren</button>
+      </form>
+      {% elif n %}
+      <a href="{{ u('/ansible/credentials/new') }}" class="link text-xs" title="Zum Einspielen braucht es SSH-Zugangsdaten unter Ansible → Zugangsdaten">Zugangsdaten anlegen, um von hier zu aktualisieren</a>
+      {% endif %}
+      {% if row.status == 'ip' %}
+      <form method="post" action="{{ u('/dashboards/' ~ c.id ~ '/fix-hostname') }}" class="ml-auto">
+        <input type="hidden" name="entry_tab" value="updates">
+        <input type="hidden" name="entry_id" value="{{ entry.id }}">
+        <input type="hidden" name="system_id" value="{{ row.system.id }}">
+        <button type="submit" class="btn btn-warning btn-soft btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Auf {{ entry.name }} umstellen</button>
+      </form>
+      {% endif %}
+    {% else %}
+      {{ ui.dot_badge('nicht angelegt', 'neutral') }}
+      <a class="btn btn-primary btn-soft btn-xs ml-auto" href="{{ u('/dashboards/' ~ c.id ~ '/create?entry_id=' ~ entry.id ~ '&entry_tab=updates') }}">{{ icon('plus', 'size-3.5') }}Im Update-Dashboard anlegen</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% else %}
+<p class="hint">Keine aktive Update-Dashboard-Verbindung — unter <a class="link" href="{{ u('/dashboards') }}">Update-Dashboard</a> eine anlegen.</p>
+{% endfor %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Playbook starten — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Playbook starten', 'Das Inventar des Laufs enthält nur die gewählten Maschinen.') }}
+{{ ui.flash(None, error) }}
+{% if not repos %}
+  {% call ui.alert('info') %}Noch keine Playbook-Quelle — zuerst unter <a href="{{ u('/ansible/repos/new') }}" class="link">Playbook-Quellen</a> die GitLab-Instanz anbinden.{% endcall %}
+{% elif not credentials %}
+  {% call ui.alert('info') %}Noch keine Zugangsdaten — zuerst unter <a href="{{ u('/ansible/credentials/new') }}" class="link">Zugangsdaten</a> welche anlegen.{% endcall %}
+{% else %}
+<form method="post" action="{{ u('/ansible/run') }}" class="panel panel-body">
+  {% set repo_switch_url = u('/ansible/run?repo=__') %}
+  {% include "_ansible_job_fields.html" %}
+  <label class="toggle-row mt-4">
+    <input type="checkbox" class="toggle toggle-primary toggle-sm" name="check_mode" {{ 'checked' if check_mode }}>
+    <span>Prüfmodus (<code>--check --diff</code>) — nichts wird verändert</span>
+  </label>
+  <div class="form-actions mt-5">
+    <button type="submit" class="btn btn-primary">{{ icon('play') }}Starten</button>
+    <a href="{{ u('/ansible') }}" class="btn btn-ghost">Abbrechen</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

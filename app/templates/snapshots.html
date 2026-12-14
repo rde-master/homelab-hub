@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% import "_backup.html" as bk %}
+{% block title %}Snapshots — Homelab Hub{% endblock %}
+{% set snap_text = {'ok': 'regelmäßig', 'warn': 'ausgeblieben', 'error': 'Fehler', 'none': 'ohne Rhythmus'} %}
+{% macro snap_badge(state, title=None) -%}
+<span title="{{ title or '' }}">{{ ui.dot_badge(snap_text[state], bk.state_variant[state]) }}</span>
+{%- endmacro %}
+{% block content %}
+{% call ui.header('Snapshots', 'Gibt es regelmäßig Snapshots der Proxmox-Gäste? Dazu Zeitpläne, nach denen der Hub selbst welche anlegt — und eine Meldung, wenn einer ausbleibt.') %}
+  {% if collected_at %}<span class="text-xs text-base-content/50">Stand {{ collected_at | dt }}</span>{% endif %}
+  {% if has_sources %}
+  <form method="post" action="{{ u('/snapshots/refresh') }}" data-progress="Snapshots lesen">
+    <button type="submit" class="btn btn-sm">{{ icon('refresh-cw', 'size-3.5') }}Jetzt aktualisieren</button>
+  </form>
+  <a href="{{ u('/snapshots?neu=1') }}#zeitplan" class="btn btn-primary btn-sm">{{ icon('plus') }}Zeitplan</a>
+  {% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% if not has_sources %}
+{% call ui.alert('info', 'Keine Proxmox-Quelle') %}
+  Die Snapshots kommen aus der Proxmox-API. Lege unter <a href="{{ u('/sources/proxmox') }}" class="link">Integrationen → Proxmox</a> eine Quelle an.
+{% endcall %}
+{% elif not has_data %}
+{% call ui.alert('info', 'Noch kein Stand') %}Der erste Abruf läuft kurz nach dem Start automatisch — oder jetzt mit „Jetzt aktualisieren“.{% endcall %}
+{% endif %}
+{% for e in errors %}{% call ui.alert('warning') %}{{ e }}{% endcall %}{% endfor %}
+
+{% if has_data %}
+{# --- Gesamtstatus und Kennzahlen --- #}
+<div class="tone-card mb-3 flex flex-wrap items-center gap-x-6 gap-y-3 p-5" data-tone="{{ bk.state_variant[overall] }}">
+  <div class="flex min-w-0 items-center gap-4">
+    <span class="grid size-14 shrink-0 place-items-center rounded-2xl {{ bk.state_soft[overall] }}">{{ icon('camera' if overall in ('ok', 'none') else bk.state_icon[overall], 'size-7') }}</span>
+    <div class="min-w-0">
+      <div class="text-xs uppercase tracking-wide text-base-content/50">Gesamtstatus</div>
+      <div class="text-xl font-semibold">{{ {'ok': 'Snapshots laufen', 'warn': 'Snapshots ausgeblieben', 'error': 'Snapshots fehlen', 'none': 'Keine regelmäßigen Snapshots'}[overall] }}</div>
+      <div class="text-sm text-base-content/60">{{ counts.ok }} von {{ kpi.guests }} Gästen mit regelmäßigen Snapshots</div>
+    </div>
+  </div>
+  <div class="min-w-52 flex-1">
+    <div class="flex h-2 w-full overflow-hidden rounded-full bg-base-200" title="{{ counts.ok }} regelmäßig · {{ counts.warn }} ausgeblieben · {{ counts.error }} Fehler · {{ counts.none }} ohne Rhythmus">
+      {% if kpi.guests %}
+      <div class="bg-success" style="width: {{ 100 * counts.ok / kpi.guests }}%"></div>
+      <div class="bg-warning" style="width: {{ 100 * counts.warn / kpi.guests }}%"></div>
+      <div class="bg-error" style="width: {{ 100 * counts.error / kpi.guests }}%"></div>
+      {% endif %}
+    </div>
+    <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/60">
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-success"></span>{{ counts.ok }} regelmäßig</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-warning"></span>{{ counts.warn }} ausgeblieben</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-error"></span>{{ counts.error }} Fehler</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-base-300"></span>{{ counts.none }} ohne Rhythmus</span>
+    </div>
+  </div>
+</div>
+<div class="mb-6">
+  <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+    {{ ui.kpi('Fehler', counts.error, 'circle-alert', 'error' if counts.error else 'neutral', 'Zeitplan verpasst oder fehlgeschlagen') }}
+    {{ ui.kpi('Ausgeblieben', counts.warn, 'triangle-alert', 'warning' if counts.warn else 'neutral', 'gewohnter Rhythmus unterbrochen') }}
+    {{ ui.kpi('Neuester Snapshot', bk.age((now - kpi.newest) / 3600) if kpi.newest else '—', 'clock', 'success' if kpi.newest else 'neutral', (kpi.newest | unix) if kpi.newest else 'noch keiner') }}
+    {{ ui.kpi('Zeitpläne', kpi.schedules, 'calendar-clock', 'primary' if kpi.schedules else 'neutral', kpi.covered ~ ' Gäste erfasst') }}
+  </div>
+</div>
+
+{# --- Handlungsbedarf --- #}
+{% set problems = guests | selectattr('state', 'in', ['error', 'warn']) | list %}
+{% if problems %}
+<div class="panel mb-6 border-error/30">
+  <div class="panel-header">Handlungsbedarf <span class="badge badge-ghost badge-sm ml-1">{{ problems | length }}</span></div>
+  <ul class="divide-y divide-base-300">
+    {% for g in problems %}
+    <li class="flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-5">
+      {{ snap_badge(g.state) }}
+      <span class="font-mono text-xs text-base-content/50">{{ g.vmid }}</span>
+      {{ bk.guest_name(g) }}
+      <span class="text-sm text-base-content/70">{{ g.reason }}</span>
+      <span class="ml-auto text-xs text-base-content/50">{% if g.last %}letzter {{ bk.age(g.age_hours) }}{% else %}noch keiner{% endif %} · {{ g.node or '—' }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endif %}
+
+{% if has_sources %}
+{# --- Zeitpläne --- #}
+<div class="mb-6" id="zeitplaene">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">Zeitpläne des Hubs <span class="badge badge-ghost badge-sm">{{ schedules | length }}</span></h2>
+  {% call ui.tiles(wide=true) %}
+    {% for s in schedules %}
+    {% set state %}{% if not s.enabled %}{{ ui.dot_badge('pausiert', 'neutral') }}{% elif s.failed %}{{ ui.dot_badge('Fehler', 'error') }}{% elif s.last_run_at %}{{ ui.dot_badge('läuft', 'success') }}{% else %}{{ ui.dot_badge('wartet', 'info') }}{% endif %}{% endset %}
+    {% set selection %}<span class="font-normal">{% if s.selection == 'all' %}alle {{ 'laufenden ' if s.running_only }}Gäste{% if s.exclude %} <span class="text-base-content/50">außer {% for v in s.exclude %}{{ s.names.get(v, v) }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+      {% else %}{% for v in s.vmids %}{{ s.names.get(v, v) }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</span>{% endset %}
+    {% set result %}{% if s.last_run_at %}{{ s.ok_count }} angelegt{% if s.failed %}, <span class="text-error">{{ s.failed | length }} fehlgeschlagen</span>{% endif %}{% if s.pruned %}, {{ s.pruned }} abgeräumt{% endif %}{% else %}—{% endif %}{% endset %}
+    {% call ui.tile(s.name, ic='camera', tone='error' if s.failed else ('primary' if s.enabled else 'neutral'),
+                    sub=s.interval_text ~ ((' · ' ~ s.source_label) if s.source_label else ' · alle Proxmox-Quellen'), state=state,
+                    facts=[('Gäste', selection), ('Behalten', (s.keep ~ ' je Gast') if s.keep else 'alle'),
+                           ('Letzter Lauf', (s.last_run_at | dt) if s.last_run_at else 'noch nie'),
+                           ('Ergebnis', result), ('Nächster Lauf', (s.next_run | unix) if s.next_run else 'in den nächsten Minuten' if s.enabled else '—')]) %}
+      <form method="post" action="{{ u('/snapshots/schedules/' ~ s.id ~ '/run') }}" onsubmit="return confirm('Zeitplan „{{ s.name }}“ jetzt ausführen und Snapshots anlegen?')">
+        <button type="submit" class="btn btn-primary btn-soft btn-xs">{{ icon('play', 'size-3.5') }}jetzt ausführen</button>
+      </form>
+      <a href="{{ u('/snapshots?edit=' ~ s.id) }}#zeitplan" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+      <form method="post" action="{{ u('/snapshots/schedules/' ~ s.id ~ '/delete') }}" onsubmit="return confirm('Zeitplan „{{ s.name }}“ löschen? Die Snapshots selbst bleiben in Proxmox.')">
+        <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}löschen</button>
+      </form>
+    {% endcall %}
+    {% endfor %}
+  {% endcall %}
+  {% if not schedules %}
+  {% call ui.tile_empty('Noch kein Zeitplan — der Hub legt dann selbst regelmäßig Snapshots an.', 'camera') %}
+    <a href="{{ u('/snapshots?neu=1') }}#zeitplan" class="btn btn-primary btn-sm">{{ icon('plus') }}Zeitplan anlegen</a>
+  {% endcall %}
+  {% endif %}
+  {% for s in schedules if s.failed %}
+  {% call ui.alert('error', 'Zeitplan „' ~ s.name ~ '“: letzter Lauf mit Fehlern') %}
+    {% for vmid, err in s.failed.items() %}<div><span class="font-mono">{{ vmid }}</span> {{ s.names.get(vmid | int, '') }}: {{ err }}</div>{% endfor %}
+  {% endcall %}
+  {% endfor %}
+</div>
+
+{# --- Zeitplan anlegen / bearbeiten --- #}
+{% if new or editing %}
+{% set e = editing or {} %}
+<form method="post" action="{{ u('/snapshots/schedules') }}" class="panel mb-6" id="zeitplan">
+  <input type="hidden" name="id" value="{{ e.id or '' }}">
+  <div class="panel-header">{{ 'Zeitplan bearbeiten' if editing else 'Neuer Zeitplan' }}</div>
+  <div class="panel-body">
+    <div class="grid gap-x-6 md:grid-cols-3">
+      <label class="field"><span class="field-label">Name</span>
+        <input type="text" class="input w-full" name="name" maxlength="80" required value="{{ e.name or 'Alle Gäste' }}"></label>
+      <label class="field"><span class="field-label">Rhythmus</span>
+        <select class="select w-full" name="interval_hours">
+          {% for h in intervals %}<option value="{{ h }}" {{ 'selected' if (e.interval_hours or 24) == h }}>{{ {1: 'stündlich', 24: 'täglich', 168: 'wöchentlich'}.get(h, ('alle ' ~ h ~ ' Stunden') if h < 24 else ('alle ' ~ (h // 24) ~ ' Tage')) }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span class="field-label">Behalten je Gast</span>
+        <input type="number" class="input w-full" name="keep" min="0" max="500" value="{{ e.keep if e.keep is defined else 7 }}">
+        <span class="hint">So viele Snapshots dieses Zeitplans bleiben je Gast, ältere räumt er ab. 0 = alle behalten.</span></label>
+    </div>
+    <div class="grid gap-x-6 md:grid-cols-3">
+      <label class="field"><span class="field-label">Proxmox-Quelle</span>
+        <select class="select w-full" name="source_id">
+          <option value="">alle</option>
+          {% for s in sources %}<option value="{{ s.id }}" {{ 'selected' if e.source_id == s.id }}>{{ s.label }}</option>{% endfor %}
+        </select></label>
+      <div class="field md:col-span-2">
+        <span class="field-label">Gäste</span>
+        <label class="flex items-center gap-2 text-sm"><input type="radio" class="radio radio-sm" name="selection" value="all" {{ 'checked' if (e.selection or 'all') == 'all' }}>alle Gäste (Ausnahmen unten ankreuzen)</label>
+        <label class="mt-1 flex items-center gap-2 text-sm"><input type="radio" class="radio radio-sm" name="selection" value="vmids" {{ 'checked' if e.selection == 'vmids' }}>nur die unten angekreuzten</label>
+        <label class="toggle-row mt-2"><input type="checkbox" class="toggle toggle-sm" name="running_only" {{ 'checked' if e.running_only is not defined or e.running_only }}><span>nur laufende Gäste</span></label>
+      </div>
+    </div>
+    {% if guests %}
+    <div class="mb-4 overflow-x-auto rounded-box border border-base-300">
+      <table class="data-table">
+        <thead><tr><th>Auswählen</th><th>Ausnehmen</th><th>VM-ID</th><th>Name</th><th>Node</th><th>Zustand</th></tr></thead>
+        <tbody>
+        {% for g in guests | sort(attribute='vmid') %}
+          <tr>
+            <td><input type="checkbox" class="checkbox checkbox-sm" name="vmid" value="{{ g.vmid }}" {{ 'checked' if g.vmid in (e.vmids or []) }} aria-label="{{ g.name }} auswählen"></td>
+            <td><input type="checkbox" class="checkbox checkbox-sm" name="exclude" value="{{ g.vmid }}" {{ 'checked' if g.vmid in (e.exclude or []) }} aria-label="{{ g.name }} ausnehmen"></td>
+            <td class="font-mono text-sm">{{ g.vmid }}</td>
+            <td>{{ g.name }} <span class="badge badge-ghost badge-xs">{{ {'lxc': 'LXC', 'qemu': 'VM'}.get(g.type, '?') }}</span></td>
+            <td class="text-sm">{{ g.node }}{% if g.source and sources | length > 1 %} <span class="text-xs text-base-content/50">· {{ g.source.label }}</span>{% endif %}</td>
+            <td class="text-sm">{{ 'läuft' if g.status == 'running' else 'aus' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if sources | length > 1 %}<p class="hint -mt-2 mb-4">Ausgewählte VM-IDs gelten in jeder gewählten Quelle — bei gleicher VM-ID in zwei Quellen oben eine Quelle wählen.</p>{% endif %}
+    {% else %}
+    <p class="hint">Noch keine Gäste gelesen — erst „Jetzt aktualisieren“, dann lassen sie sich einzeln auswählen.</p>
+    {% endif %}
+    <label class="toggle-row mb-4"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="enabled" {{ 'checked' if e.enabled is not defined or e.enabled }}><span>aktiv</span></label>
+    <p class="hint">Snapshots heißen <code>hubauto&lt;Nr&gt;-JJJJMMTT-HHMM</code>; abgeräumt werden nur diese, nie fremde. Sie liegen auf demselben Speicher wie der Gast und
+      belegen dort Platz — sie ersetzen kein Backup. Das API-Token braucht <code>VM.Snapshot</code> (siehe „Rechte“ unten).</p>
+    <div class="flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/snapshots') }}" class="btn btn-ghost btn-sm">Abbrechen</a>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endif %}
+
+{% if has_data %}
+{# --- Gäste --- #}
+<div class="panel mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+    <div class="font-semibold">Gäste <span class="badge badge-ghost badge-sm ml-1">{{ guests | length }}</span></div>
+    {{ ui.filter('#snapshot-guests') }}
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="snapshot-guests">
+      <thead><tr><th>VM-ID</th><th>Name</th><th>Node</th><th>Letzter Snapshot</th><th data-no-sort>14 Tage</th><th>Rhythmus</th><th>Anzahl</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for g in guests %}
+        <tr>
+          <td class="font-mono text-sm tabular-nums" data-sort-value="{{ '%09d' | format(g.vmid) }}">{{ g.vmid }}</td>
+          <td>{{ bk.guest_name(g) }}
+            <span class="badge badge-ghost badge-xs ml-1">{{ {'lxc': 'LXC', 'qemu': 'VM'}.get(g.type, '?') }}</span>
+            {% if g.status != 'running' %}<span class="badge badge-ghost badge-xs">gestoppt</span>{% endif %}</td>
+          <td class="text-sm">{{ g.node or '—' }}</td>
+          <td class="text-sm" data-sort-value="{{ g.last or 0 }}">
+            {% if g.newest %}<div class="tabular-nums">{{ g.last | unix }}</div>
+            <div class="text-xs text-base-content/50" title="{{ g.newest.name }}{{ ' — ' ~ g.newest.description if g.newest.description }}">{{ bk.age(g.age_hours) }}</div>
+            {% else %}<span class="text-base-content/40">keiner</span>{% endif %}</td>
+          <td>{{ bk.days_strip(g.days, 'ok' if g.state != 'error' else 'error') }}</td>
+          <td class="whitespace-nowrap text-sm" data-sort-value="{{ g.expected or g.rhythm or 99999 }}">
+            {% if g.expected %}{{ g.expected_text }}<div class="text-xs text-base-content/50">Zeitplan</div>
+            {% elif g.rhythm_text %}{{ g.rhythm_text }}<div class="text-xs text-base-content/50">erkannt</div>
+            {% else %}<span class="text-base-content/40">—</span>{% endif %}</td>
+          <td class="text-sm tabular-nums">{{ g.count }}{% if g.own %} <span class="text-xs text-base-content/50">({{ g.own }} vom Hub)</span>{% endif %}</td>
+          <td data-sort-value="{{ {'error': 3, 'warn': 2, 'ok': 1, 'none': 0}[g.state] }}">{{ snap_badge(g.state, g.reason) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="empty-row">Keine Gäste.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if has_sources %}
+<div class="grid gap-4 lg:grid-cols-2">
+  <form method="post" action="{{ u('/snapshots/settings') }}" class="panel">
+    <div class="panel-header">Einstellungen</div>
+    <div class="form-grid p-4">
+      <label class="field mb-0"><span class="field-label">Stand lesen alle … Minuten (0 = aus)</span>
+        <input type="number" min="0" class="input w-full" name="snapshot_refresh_minutes" value="{{ values.snapshot_refresh_minutes }}"></label>
+      <label class="field mb-0"><span class="field-label">Karenz in Stunden</span>
+        <input type="number" min="0" class="input w-full" name="snapshot_grace_hours" value="{{ values.snapshot_grace_hours }}"></label>
+    </div>
+    <div class="px-4 pb-4"><button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button></div>
+  </form>
+  <div class="panel">
+    <div class="panel-header">So wird bewertet</div>
+    <div class="p-4 text-sm leading-relaxed text-base-content/70">
+      <p class="mb-2">Ist ein Gast von einem <b>Zeitplan des Hubs</b> erfasst, muss sein neuester Snapshot jünger sein als der Rhythmus plus Karenz —
+        sonst, oder wenn der letzte geplante Snapshot fehlschlug, ist das ein <b>Fehler</b>.</p>
+      <p class="mb-2">Ohne Zeitplan erkennt der Hub einen <b>Rhythmus</b> aus den vorhandenen Snapshots (ab drei, z.B. von cv4pve-autosnap). Bleibt der nächste
+        länger aus als der doppelte Abstand plus Karenz, ist das eine <b>Warnung</b>. Jeder Snapshot zählt, egal wer ihn angelegt hat.</p>
+      <p>Fehler und Warnungen stehen unter „Handlungsbedarf“ und kommen als Benachrichtigung „Snapshot ausgeblieben“ — einstellbar unter
+        <a class="link" href="{{ u('/notifications') }}">Benachrichtigungen</a>.</p>
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-4" id="rechte">
+  <div class="panel-header">Rechte für das API-Token</div>
+  <div class="p-4 text-sm leading-relaxed text-base-content/70">
+    <p class="mb-3 max-w-4xl">Lesen genügt <code>VM.Audit</code>. Zum Anlegen und Abräumen braucht das Token <code>VM.Snapshot</code> auf den Gästen —
+      die Befehle unten geben es (zusammen mit den Rechten zum Steuern aus dem Reiter „Proxmox“), ohne die Leserechte der Backup-Überwachung zu verlieren.</p>
+    <div class="grid gap-5 {{ 'xl:grid-cols-2' if grants | length > 1 }}">
+      {% for g in grants %}
+      <div class="min-w-0">
+        <div class="mb-2 font-semibold text-base-content">{{ g.source.label }} <span class="font-mono text-xs font-normal text-base-content/60">{{ g.source.username or '' }}</span></div>
+        <div class="space-y-2">{% for c in g.commands %}{{ ui.copy(c.command, c.label, c.note) }}{% endfor %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ connection.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(connection.label, sub=connection.url) %}
+  <a href="{{ u('/dockhand/' ~ connection.id ~ '/browse') }}" class="btn btn-sm" data-progress="Dockhand neu einlesen">{{ icon('refresh-cw') }}Aktualisieren</a>
+  <a href="{{ u('/dockhand/' ~ connection.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Verbindung bearbeiten</a>
+{% endcall %}
+
+{% if msg %}{% call ui.alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if error %}
+{% call ui.alert('error') %}{{ error }}{% endcall %}
+{% elif not groups %}
+{% call ui.alert('info') %}Keine Environments gefunden.{% endcall %}
+{% endif %}
+
+{% if groups %}
+<div class="mb-4">{{ ui.filter('.dockhand-candidates-table') }}</div>
+{% endif %}
+
+{% for env_name, rows in groups.items() %}
+<div class="panel mb-5">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('container', 'size-4 text-base-content/60') }}{{ env_name }}</span>
+    <span class="badge badge-ghost badge-sm">{{ rows | length }}</span>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable dockhand-candidates-table">
+      <thead>
+        <tr><th>Name</th><th>Image</th><th>Status</th><th data-no-sort class="text-end">Übernahme</th></tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        {% set c = row.container %}
+        <tr>
+          <td class="font-medium">{{ c.name }}</td>
+          <td class="font-mono text-xs text-base-content/60">{{ c.image }}</td>
+          <td>{{ ui.dot_badge(c.status, 'success' if c.state == 'running' else 'neutral') }}</td>
+          <td class="text-end">
+            {% if row.already_adopted %}
+            <span class="inline-flex items-center gap-1 text-xs text-base-content/50">{{ icon('check', 'size-3.5') }}bereits übernommen</span>
+            {% else %}
+            <a class="btn btn-primary btn-soft btn-xs"
+               href="{{ u('/entries/new?type=service&name=' ~ (c.name | urlencode) ~ '&address=' ~ (row.address | urlencode) ~ '&port=' ~ (row.port or '') ~ '&note=' ~ (('Dockhand ' ~ connection.label ~ ': ' ~ c.image) | urlencode) ~ '&dockhand_connection_id=' ~ connection.id ~ '&dockhand_container_id=' ~ (c.id | urlencode) ~ '&dockhand_environment_id=' ~ row.environment_id ~ '&dockhand_container_name=' ~ (row.name | urlencode)) }}">
+              {{ icon('import', 'size-3.5') }}Übernehmen
+            </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

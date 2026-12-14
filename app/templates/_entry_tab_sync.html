@@ -1,0 +1,102 @@
+{# Reiter „Sync“: Stand des Eintrags auf den Zielen (NPM, Pi-hole). #}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="hint mt-0 max-w-2xl">
+    Homelab Hub ist führend: Der Abgleich legt den Eintrag auf den zuständigen Zielen an, passt ihn an
+    oder entfernt ihn. Welche Ziele zuständig sind, legen die Reiter „Proxy“ und „DNS“ fest.
+  </p>
+  <div class="flex flex-wrap gap-2">
+    <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu prüfen</button>
+    <form method="post" action="{{ u('/sync') }}">
+      <button type="submit" class="btn btn-primary btn-soft btn-sm">{{ icon('shuffle') }}Jetzt abgleichen</button>
+    </form>
+  </div>
+</div>
+
+{% if not entry.enabled %}
+{% call ui.alert('warning') %}Der Eintrag ist deaktiviert — der nächste Lauf entfernt ihn von allen Zielen.{% endcall %}
+{% endif %}
+
+<div class="mb-6 overflow-x-auto rounded-box border border-base-300">
+  <table class="data-table">
+    <thead><tr><th>Ziel</th><th>Zuständig</th><th>Verknüpftes Objekt</th><th>Letzte Aktion</th></tr></thead>
+    <tbody>
+    {% for r in sync_rows %}
+      <tr>
+        <td>
+          <a class="link link-hover font-medium" href="{{ u('/targets/' ~ r.target.id) }}">{{ r.target.label }}</a>
+          <span class="text-xs text-base-content/50">{{ r.target.kind }}</span>
+          {% if not r.target.enabled %}<span class="badge badge-ghost badge-xs">Ziel deaktiviert</span>{% endif %}
+        </td>
+        <td>
+          {% if r.excluded %}{{ ui.dot_badge('ausgeschlossen', 'neutral') }}
+          {% elif not r.applies %}{{ ui.dot_badge('kein DNS-Eintrag gewünscht', 'neutral') }}
+          {% else %}{{ ui.dot_badge('ja', 'success') }}{% endif %}
+        </td>
+        <td class="text-xs">
+          {% if r.mapping %}
+          <span class="font-mono">{{ r.mapping.remote_id | truncate(40) }}</span>
+          {% if r.mapping.last_synced_at %}<div class="text-base-content/50">abgeglichen {{ r.mapping.last_synced_at | dt }}</div>{% endif %}
+          {% else %}<span class="text-base-content/50">—</span>{% endif %}
+        </td>
+        <td class="text-xs">
+          {% if r.last_action %}
+          {{ ui.action_status_badge(r.last_action.status) }}
+          <span class="font-mono">{{ r.last_action.action }}</span>
+          <a class="link text-base-content/60" href="{{ u('/runs/' ~ r.last_action.run_id) }}">#{{ r.last_action.run_id }}</a>
+          <div class="text-base-content/60">{{ r.last_action.detail | truncate(90) }}</div>
+          {% else %}<span class="text-base-content/50">noch keine</span>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="empty-row">Kein passendes Ziel angelegt.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="subsection-title">{{ icon('search', 'size-4 text-base-content/60') }}Vorhandene Objekte auf den Zielen</h2>
+{% for e in result.errors %}
+{% call ui.alert('warning', 'Ziel nicht prüfbar') %}{{ e }}{% endcall %}
+{% endfor %}
+{% if not result.findings %}
+<p class="hint mt-0">
+  {% if result.checked %}Auf {{ result.checked }} Ziel(en) gibt es noch nichts unter diesem Namen — der nächste Lauf legt den Eintrag neu an.
+  {% else %}Es gibt kein aktives, zuständiges Ziel für diesen Eintrag.{% endif %}
+</p>
+{% else %}
+<div class="overflow-x-auto rounded-box border border-base-300">
+  <table class="data-table">
+    <thead><tr><th>Ziel</th><th>Objekt</th><th>Status</th><th>Abweichung (Soll → Ist)</th><th class="text-end">Aktion</th></tr></thead>
+    <tbody>
+    {% for f in result.findings %}
+      <tr>
+        <td>{{ f.target_label }} <span class="text-xs text-base-content/50">{{ f.kind }}</span></td>
+        <td class="font-mono text-xs">{{ f.remote_name }}</td>
+        <td>
+          {% if f.linked %}{{ ui.dot_badge('verknüpft', 'success') }}
+          {% elif f.owner_name %}{{ ui.dot_badge('verwaltet von ' ~ f.owner_name, 'warning') }}
+          {% else %}{{ ui.dot_badge('nicht verknüpft', 'warning') }}{% endif %}
+        </td>
+        <td class="text-sm">
+          {% for d in f.diffs %}
+          <div><span class="text-base-content/60">{{ d.label }}:</span>
+            <span class="font-mono">{{ d.soll|truncate(40) }}</span> → <span class="font-mono">{{ d.ist|truncate(40) }}</span></div>
+          {% else %}<span class="text-base-content/50">identisch</span>{% endfor %}
+        </td>
+        <td class="text-end">
+          {% if not f.linked and not f.owner_name %}
+          <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/check/link') }}" class="inline-flex gap-1">
+            <input type="hidden" name="entry_tab" value="sync">
+            <input type="hidden" name="target_id" value="{{ f.target_id }}">
+            <input type="hidden" name="remote_id" value="{{ f.remote_id }}">
+            <button name="mode" value="link" class="btn btn-primary btn-soft btn-xs" type="submit" title="Werte des Eintrags gelten, der nächste Lauf passt das Ziel an">{{ icon('link', 'size-3.5') }}Verknüpfen</button>
+            {% if f.diffs %}<button name="mode" value="pull" class="btn btn-ghost btn-xs" type="submit" title="Werte des Ziels in den Eintrag übernehmen">{{ icon('import', 'size-3.5') }}Werte übernehmen</button>{% endif %}
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}

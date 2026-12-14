@@ -1,0 +1,61 @@
+# Eingebautes Playbook von Homelab Hub: schaltet in einem LXC-Container den
+# SSH-Login für root mit Passwort frei (oder wieder ab) — ohne Login im
+# Container: Es läuft auf dem Proxmox-Host und ändert den Container mit
+# `pct exec`. Gedacht für frische Debian-Container (PermitRootLogin
+# prohibit-password). Sicherer sind SSH-Schlüssel; root mit Passwort ist für
+# Passwort-Raten angreifbar.
+#
+# Die Einstellung steht in /etc/ssh/sshd_config.d/10-homelab-hub-root.conf
+# im Container (bei sshd ohne Include-Zeile direkt in sshd_config).
+#
+# Homelab Hub setzt beim Start:
+#   hub_vmid      VM-ID des Containers (Pflicht)
+#   hub_root_ssh  "enable" (Standard) oder "disable" (zurück auf prohibit-password)
+- name: Root-SSH im LXC-Container freischalten
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    hub_root_ssh: enable
+    hub_permit: "{{ 'yes' if hub_root_ssh == 'enable' else 'prohibit-password' }}"
+  tasks:
+    - name: VM-ID angegeben
+      ansible.builtin.assert:
+        that: hub_vmid is defined and (hub_vmid | string) is match("^[0-9]+$")
+        fail_msg: "hub_vmid fehlt"
+        quiet: true
+
+    - name: Container läuft auf diesem Host
+      ansible.builtin.command: pct status {{ hub_vmid }}
+      register: hub_status
+      changed_when: false
+      failed_when: "'status: running' not in hub_status.stdout"
+
+    - name: SSH-Einstellung im Container setzen
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ hub_vmid }}"
+          - --
+          - sh
+          - -c
+          - |
+            set -e
+            command -v sshd >/dev/null || { echo "openssh-server ist nicht installiert"; exit 3; }
+            if grep -qiE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config.d' /etc/ssh/sshd_config; then
+              mkdir -p /etc/ssh/sshd_config.d
+              printf '# Von Homelab Hub (root_ssh_lxc.yml)\nPermitRootLogin {{ hub_permit }}\n' > /etc/ssh/sshd_config.d/10-homelab-hub-root.conf
+            elif grep -qiE '^[[:space:]]*#?[[:space:]]*PermitRootLogin' /etc/ssh/sshd_config; then
+              sed -i -E 's/^[[:space:]]*#?[[:space:]]*PermitRootLogin.*/PermitRootLogin {{ hub_permit }}/I' /etc/ssh/sshd_config
+            else
+              echo 'PermitRootLogin {{ hub_permit }}' >> /etc/ssh/sshd_config
+            fi
+            sshd -t
+            systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart
+            sshd -T | grep -i '^permitrootlogin'
+      register: hub_result
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg: "Container {{ hub_vmid }}: {{ hub_result.stdout_lines | last | default('') }}"

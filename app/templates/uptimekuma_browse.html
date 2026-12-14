@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}{{ connection.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(connection.label, 'Vergleicht Homelab Hubs aktive Einträge mit den Monitoren in Uptime Kuma — Treffer über Domainname, IP und Port. Verknüpfte Einträge zeigen ihren Status in Übersicht und Topologie.', sub=connection.url) %}
+  <a href="{{ u('/uptimekuma/' ~ connection.id ~ '/browse') }}" class="btn btn-sm" data-progress="Uptime Kuma neu einlesen">{{ icon('refresh-cw') }}Aktualisieren</a>
+  <a href="{{ kuma_url }}/dashboard" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">{{ icon('external-link') }}Uptime Kuma</a>
+  <a href="{{ u('/uptimekuma/' ~ connection.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Verbindung</a>
+{% endcall %}
+
+{% if msg %}
+{% set parts = msg.split(':') %}
+{% call ui.alert('success') %}
+  {% if parts[0] == 'verknuepft' %}{{ parts[1] }} Eintrag/Einträge verknüpft.
+  {% elif parts[0] == 'monitore_angelegt' %}{{ parts[1] }} Monitor(e) in Uptime Kuma angelegt und verknüpft.
+  {% elif parts[0] == 'verknuepfung_geloest' %}Verknüpfung gelöst — der Monitor in Uptime Kuma bleibt bestehen.
+  {% else %}{{ msg }}{% endif %}
+{% endcall %}
+{% endif %}
+{% if error %}{% call ui.alert('error') %}{{ error }}{% endcall %}{% endif %}
+{% if login_error %}
+{% call ui.alert('info', 'Nur lesend: Anmeldung nicht möglich') %}
+  {{ login_error }}. Vergleichen, Verknüpfen und Übernehmen funktionieren trotzdem — über die aktiven Monitore
+  aus <code>/metrics</code> (pausierte fehlen dort). Zum Anlegen von Monitoren unter
+  <a href="{{ u('/uptimekuma/' ~ connection.id) }}" class="link">Verbindung</a> Benutzername und Passwort hinterlegen.
+{% endcall %}
+{% endif %}
+{% for e in status_errors %}{% call ui.alert('warning', 'Status nicht abrufbar') %}{{ e }}{% endcall %}{% endfor %}
+
+{# Leere Formulare, auf die Knöpfe und Felder in der Tabelle per form="…" zeigen —
+   HTML erlaubt keine verschachtelten Formulare. #}
+<form id="kuma-create" method="post" action="{{ u('/uptimekuma/' ~ connection.id ~ '/create') }}"></form>
+<form id="kuma-link" method="post" action="{{ u('/uptimekuma/' ~ connection.id ~ '/link') }}"></form>
+<form id="kuma-link-all" method="post" action="{{ u('/uptimekuma/' ~ connection.id ~ '/link') }}"></form>
+<form id="kuma-row" method="post"></form>
+
+{% set suggestions = entry_rows | selectattr('state', 'equalto', 'suggested') | list %}
+{% set missing = entry_rows | selectattr('state', 'equalto', 'none') | list %}
+
+<div class="panel mb-8">
+  <div class="panel-header flex-wrap">
+    <span class="flex items-center gap-2">{{ icon('globe', 'size-4 text-base-content/60') }}Homelab-Hub-Einträge</span>
+    <div class="flex flex-wrap items-center gap-2 font-normal">
+      {% if suggestions %}
+        {% for row in suggestions %}<input type="hidden" form="kuma-link-all" name="link" value="{{ row.entry.id }}:{{ row.monitor.id }}">{% endfor %}
+        <button type="submit" form="kuma-link-all" class="btn btn-sm">{{ icon('link-2') }}Alle {{ suggestions | length }} Treffer verknüpfen</button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if missing and not error and can_create %}
+  <div class="flex flex-wrap items-end gap-3 border-b border-base-300 bg-base-200/40 px-5 py-3 text-sm">
+    <span class="self-center text-xs text-base-content/60">Für ausgewählte Einträge ohne Monitor anlegen — Dienste als HTTP-, Maschinen als Ping-Monitor auf den Domainnamen:</span>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/60">Gruppe</span>
+      <select class="select select-sm w-44" name="parent" form="kuma-create">
+        <option value="">— keine —</option>
+        {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs text-base-content/60">Intervall (s)</span>
+      <input type="number" class="input input-sm w-24" name="interval" value="60" min="20" form="kuma-create">
+    </label>
+    <button type="submit" form="kuma-create" class="btn btn-primary btn-sm"
+            onclick="return document.querySelectorAll('input[name=entry_ids]:checked').length > 0 || (alert('Bitte zuerst Einträge auswählen.'), false)">
+      {{ icon('plus') }}Ausgewählte anlegen
+    </button>
+  </div>
+  {% endif %}
+
+  <div class="overflow-x-auto">
+    <table class="data-table" id="kuma-entries-table">
+      <thead>
+        <tr>
+          <th class="w-8">{% if missing and can_create %}<input type="checkbox" class="checkbox checkbox-xs" aria-label="alle auswählen"
+              onclick="document.querySelectorAll('input[name=entry_ids]').forEach(function (c) { c.checked = this.checked; }, this)">{% endif %}</th>
+          <th>Eintrag</th><th>Monitor</th><th>Status</th><th class="text-end">Aktion</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in entry_rows %}
+        {% set e = row.entry %}
+        {% set is_service = e.type == 'service' %}
+        <tr>
+          <td>{% if row.state == 'none' and can_create %}<input type="checkbox" class="checkbox checkbox-xs" name="entry_ids" value="{{ e.id }}" form="kuma-create" aria-label="{{ e.name }} auswählen">{% endif %}</td>
+          <td>
+            <div class="flex items-center gap-2.5">
+              <span class="{{ 'text-success' if is_service else 'text-primary' }}">{{ icon('globe' if is_service else 'server', 'size-4') }}</span>
+              <a href="{{ u('/entries/' ~ e.id) }}" class="font-medium hover:text-primary">{{ e.name }}</a>
+            </div>
+          </td>
+          <td class="text-sm">
+            {% if row.state == 'linked' and row.monitor %}
+              <a href="{{ kuma_url }}/dashboard/{{ row.monitor.id }}" target="_blank" rel="noopener" class="link link-hover">{{ row.monitor.name }}</a>
+              <span class="text-xs text-base-content/50">· {{ row.monitor.type }}</span>
+            {% elif row.missing %}
+              <span class="text-warning">Monitor existiert in Uptime Kuma nicht mehr</span>
+            {% elif row.state == 'other' %}
+              <span class="text-base-content/50">mit einer anderen Uptime-Kuma-Verbindung verknüpft</span>
+            {% elif row.state == 'suggested' %}
+              <span class="text-base-content/60">Treffer:</span> {{ row.monitor.name }}
+              <span class="text-xs text-base-content/50">· {{ row.monitor.type }}</span>
+            {% else %}
+              <span class="text-xs text-base-content/50">Vorschlag: {{ 'HTTP' if row.default.type == 'http' else 'Ping' }} ·
+                <span class="font-mono">{{ row.default.url or row.default.hostname }}</span></span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.status %}
+              {{ ui.dot_badge(row.status.label, row.status.variant) }}
+              {% if row.status.cert_warning %}<span class="badge badge-warning badge-soft badge-xs ml-1">Zertifikat {{ row.status.cert_days }} T</span>{% endif %}
+            {% else %}<span class="text-base-content/30">—</span>{% endif %}
+          </td>
+          <td class="text-end whitespace-nowrap">
+            {% if row.state == 'linked' %}
+              <button type="submit" form="kuma-row" formaction="{{ u('/entries/' ~ e.id ~ '/kuma/unlink?next=/uptimekuma/' ~ connection.id ~ '/browse') }}"
+                      class="btn btn-ghost btn-xs">{{ icon('unlink', 'size-3.5') }}Lösen</button>
+            {% elif row.state == 'suggested' %}
+              <button type="submit" form="kuma-link" name="link" value="{{ e.id }}:{{ row.monitor.id }}"
+                      class="btn btn-primary btn-soft btn-xs">{{ icon('link-2', 'size-3.5') }}Verknüpfen</button>
+            {% elif row.state == 'none' and not error and can_create %}
+              <a href="{{ u('/uptimekuma/' ~ connection.id ~ '/create?entry_id=' ~ e.id) }}" class="btn btn-ghost btn-xs">{{ icon('plus', 'size-3.5') }}Anlegen…</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="empty-row">Keine aktiven Einträge in Homelab Hub.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if unknown %}
+<div class="panel">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('heart-pulse', 'size-4 text-base-content/60') }}Nur in Uptime Kuma</span>
+    <span class="badge badge-ghost badge-sm">{{ unknown | length }}</span>
+  </div>
+  <p class="border-b border-base-300 px-5 py-3 text-xs text-base-content/60">
+    Monitore ohne passenden Homelab-Hub-Eintrag. „Übernehmen“ öffnet das vorausgefüllte Formular samt Verknüpfung —
+    angelegt wird erst beim Speichern. Bei Diensten fehlt die Ziel-Adresse des Backends; die kennt Uptime Kuma nicht.
+  </p>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="kuma-unknown-table">
+      <thead><tr><th>Monitor</th><th>Art</th><th>Prüft</th><th>Status</th><th data-no-sort class="text-end">Übernahme</th></tr></thead>
+      <tbody>
+      {% for item in unknown %}
+        {% set m = item.monitor %}
+        <tr>
+          <td class="font-medium"><a href="{{ kuma_url }}/dashboard/{{ m.id }}" target="_blank" rel="noopener" class="hover:text-primary">{{ m.name }}</a></td>
+          <td class="text-xs text-base-content/60">{{ m.type }}</td>
+          <td class="font-mono text-xs">{{ m.url if m.type in ('http', 'keyword', 'json-query') else (m.hostname or '—') }}{% if m.port and m.type == 'port' %}:{{ m.port }}{% endif %}</td>
+          <td>
+            {% if not m.active %}{{ ui.dot_badge('pausiert', 'neutral') }}
+            {% elif item.status %}{{ ui.dot_badge(item.status.label, item.status.variant) }}{% endif %}
+          </td>
+          <td class="text-end">
+            {% if item.target %}
+            <a class="btn btn-primary btn-soft btn-xs"
+               href="{{ u('/entries/new?type=' ~ item.entry_type ~ '&name=' ~ (item.short_name | urlencode) ~ '&address=' ~ (item.address | urlencode) ~ '&note=' ~ (('Uptime Kuma ' ~ connection.label ~ ': ' ~ m.name) | urlencode) ~ '&kuma_connection_id=' ~ connection.id ~ '&kuma_monitor_id=' ~ m.id) }}">
+              {{ icon('import', 'size-3.5') }}als {{ 'Dienst' if item.entry_type == 'service' else 'Maschine' }}
+            </a>
+            <a class="btn btn-ghost btn-xs" href="{{ u(item.external_link) }}" title="Als externer Eintrag, ohne NPM/Pi-hole">{{ icon('external-link', 'size-3.5') }}extern</a>
+            {% else %}<span class="text-xs text-base-content/40">kein Ziel</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Ziele — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Ziele', 'Nginx-Proxy-Manager- und Pi-hole-Instanzen, in die Homelab Hub den Sollzustand schreibt.') %}
+  <a href="{{ u('/targets/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Ziel anlegen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% call ui.tiles() %}
+  {% for row in rows %}
+  {% set t = row.target %}
+  {% set is_npm = t.kind == 'npm' %}
+  {% set master %}{% if t.kind == 'pihole' and t.id == pihole_master_id %}<a href="{{ u('/pihole') }}" class="badge badge-primary badge-sm" title="Master des Pi-hole-Syncs">Master</a>{% endif %}{% endset %}
+  {% call ui.tile(t.label, href='/targets/' ~ t.id, ic='globe' if is_npm else 'network',
+                  tone='success' if is_npm else 'error', sub=t.url, enabled=t.enabled,
+                  badge=master, facts=[('Art', 'NPM' if is_npm else 'Pi-hole'), ('Wirksam', row.effective), ('Ausgeschlossen', row.excluded)]) %}
+    <a href="{{ u('/targets/' ~ t.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not rows %}
+{% call ui.tile_empty('Noch keine Ziele angelegt. Ohne Ziele gibt es nichts abzugleichen.', 'crosshair') %}{% endcall %}
+{% endif %}
+{% endblock %}

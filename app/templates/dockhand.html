@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Dockhand — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Verbindung zu einem <a href="https://github.com/Finsys/dockhand" target="_blank" rel="noopener" class="link">Dockhand</a>-Docker-Manager.
+  Container erscheinen als übernehmbare Dienste; rein lesend, kein automatischer Abgleich —
+  eine Übersicht mit „Aktualisieren“ und Übernahme per Klick.
+{% endset %}
+{% call ui.header('Dockhand', lead) %}
+  <a href="{{ u('/dockhand/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Dockhand verbinden</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if kpis %}{{ ui.kpis(kpis) }}{% endif %}
+
+{% call ui.tiles() %}
+  {% for c in connections %}
+  {% call ui.tile(c.label, href='/dockhand/' ~ c.id ~ '/browse', ic='container', tone='info', sub=c.url, enabled=c.enabled,
+                  facts=[('TLS-Prüfung', ui.yesno(c.verify_tls))]) %}
+    <a href="{{ u('/dockhand/' ~ c.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('search', 'size-3.5') }}Durchsuchen</a>
+    <a href="{{ u('/dockhand/' ~ c.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not connections %}
+{% call ui.tile_empty('Noch kein Dockhand verbunden.', 'container') %}{% endcall %}
+{% endif %}
+{% endblock %}

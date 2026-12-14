@@ -1,0 +1,22 @@
+{# Auswahl des angezeigten Pi-holes. Erwartet `selected`, `targets`, `master_id`, `picker_path`, optional `picker_extra` (dict). #}
+<div class="mb-5 flex flex-wrap items-center gap-3 text-sm">
+  <form method="get" action="{{ u(picker_path) }}" class="flex items-center gap-2">
+    {% for k, v in (picker_extra or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label for="pihole-picker" class="text-base-content/60">Pi-hole</label>
+    <select id="pihole-picker" name="target" class="select select-sm w-64" onchange="this.form.submit()">
+      {% for t in targets %}
+      <option value="{{ t.id }}" {{ 'selected' if selected and t.id == selected.id }}>{{ t.label }}{{ ' (Master)' if t.id == master_id }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn btn-sm">Anzeigen</button></noscript>
+  </form>
+  {% if selected and selected.id == master_id and targets | length > 1 %}
+  <span class="badge badge-primary badge-soft gap-1">{{ icon('shield-check', 'size-3.5') }}Master</span>
+  <span class="text-xs text-base-content/60">Änderungen werden automatisch auf die Replikas übertragen.</span>
+  {% elif master_id and selected and selected.id != master_id %}
+  <span class="text-xs text-warning">Replika — Änderungen hier überschreibt der nächste Sync mit dem Stand des Masters.</span>
+  {% endif %}
+  {% if selected %}
+  <a href="{{ selected.url.rstrip('/') }}/admin/" target="_blank" rel="noopener" class="btn btn-ghost btn-xs ml-auto">{{ icon('external-link', 'size-3.5') }}Pi-hole öffnen</a>
+  {% endif %}
+</div>

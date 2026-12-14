@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}In Termix anlegen — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Legt <strong class="text-base-content">{{ entry.name }}</strong> in <strong class="text-base-content">{{ connection.label }}</strong> als SSH-Host an,
+  mit dem Domainnamen als Adresse (nicht der IP) — damit die Verbindung eine IP-Änderung übersteht.
+  Zugangsdaten verwaltet ausschließlich Termix selbst — hier wird nur ausgewählt, welche der dort
+  bereits hinterlegten Referenzen verwendet werden soll.
+{% endset %}
+{{ ui.header('In Termix anlegen', lead) }}
+{{ ui.flash(None, error) }}
+
+{% if not credentials and not error %}
+{% call ui.alert('info') %}
+  In Termix sind noch keine Zugangsdaten hinterlegt. Lege dort zuerst unter
+  „Credentials“ eine SSH-Zugangsdaten-Referenz an, dann hier neu laden.
+{% endcall %}
+{% endif %}
+
+<form method="post" action="{{ u('/termix/' ~ connection.id ~ '/create') }}" class="panel panel-body max-w-2xl">
+  <input type="hidden" name="entry_id" value="{{ entry.id }}">
+  {% if entry_tab %}<input type="hidden" name="entry_tab" value="{{ entry_tab }}">{% endif %}
+  <div class="grid gap-x-5 sm:grid-cols-[1fr_8rem]">
+    <div class="field">
+      <label class="field-label" for="credential_id">Zugangsdaten</label>
+      <select class="select w-full" id="credential_id" name="credential_id" required {{ 'disabled' if not credentials }}>
+        <option value="">— auswählen —</option>
+        {% for c in credentials %}
+        <option value="{{ c.id }}">{{ c.name }}{% if c.username %} ({{ c.username }}{% if c.authType %}, {{ c.authType }}{% endif %}){% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="port">SSH-Port</label>
+      <input type="number" class="input w-full font-mono" id="port" name="port" value="22" min="1" max="65535">
+    </div>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary" {{ 'disabled' if not credentials }}>{{ icon('plus') }}Anlegen</button>
+    <a href="{{ (u('/entries/' ~ entry.id) ~ '#' ~ entry_tab) if entry_tab else u('/termix/' ~ connection.id ~ '/browse') }}" class="btn btn-ghost">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

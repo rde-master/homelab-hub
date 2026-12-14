@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Neues Playbook' if create else path }} — Ansible — Homelab Hub{% endblock %}
+{% block content %}
+{% if readonly %}
+{% call ui.header(path, 'Eingebautes Playbook von Homelab Hub — nur lesbar.') %}
+  <a href="{{ u('/ansible/playbooks') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Alle Playbooks</a>
+{% endcall %}
+{% else %}
+{% call ui.header('Neues Playbook' if create else path,
+                  'Wird beim Speichern als Commit auf ' ~ repo.branch ~ ' nach GitLab gepusht.',
+                  sub=repo.label ~ ' · ' ~ repo.project ~ (' · ' ~ commit if commit else '')) %}
+  <a href="{{ u('/ansible/playbooks') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Alle Playbooks</a>
+  {% if not create %}
+  <a href="{{ repo.url }}/{{ repo.project }}/-/blob/{{ repo.branch }}/{{ path }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">{{ icon('external-link') }}In GitLab</a>
+  <a href="{{ u('/ansible/run?repo=' ~ repo.id ~ '&playbook=' ~ (path | urlencode)) }}" class="btn btn-sm">{{ icon('play') }}Starten</a>
+  {% endif %}
+{% endcall %}
+{% endif %}
+{{ ui.flash(msg, error) }}
+{% if check %}
+{% call ui.alert('success' if check[0] else 'error', 'Syntaxprüfung bestanden' if check[0] else 'Syntaxprüfung fehlgeschlagen') %}
+  <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-xs">{{ check[1] }}</pre>
+{% endcall %}
+{% endif %}
+{% if not readonly and not repo.secret %}
+{% call ui.alert('warning', 'Kein Access-Token') %}
+  Für „{{ repo.label }}“ ist kein Token hinterlegt — Speichern nach GitLab wird abgelehnt.
+  Token mit <code>write_repository</code> unter <a href="{{ u('/ansible/repos/' ~ repo.id) }}" class="link">Quelle bearbeiten</a> eintragen.
+{% endcall %}
+{% endif %}
+
+<form method="post" action="{{ u('/ansible/playbooks/save') }}" id="playbook-form" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <div class="panel">
+    {% if not readonly %}
+    <input type="hidden" name="create" value="{{ '1' if create else '0' }}">
+    <input type="hidden" name="base_hash" value="{{ base_hash or '' }}">
+    {% if create %}
+    <div class="form-grid border-b border-base-300 p-4">
+      <div class="field mb-0">
+        <label class="field-label" for="repo">Quelle</label>
+        <select class="select w-full" id="repo" name="repo">
+          {% for r in repos %}<option value="{{ r.id }}" {{ 'selected' if r.id == repo.id }}>{{ r.label }} ({{ r.project }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field mb-0">
+        <label class="field-label" for="path">Datei im Repository</label>
+        <input type="text" class="input w-full font-mono" id="path" name="path" value="{{ path }}" required
+               placeholder="playbooks/update.yml" pattern=".+\.ya?ml" title="Endet auf .yml oder .yaml">
+      </div>
+    </div>
+    {% else %}
+    <input type="hidden" name="repo" value="{{ repo.id }}">
+    <input type="hidden" name="path" value="{{ path }}">
+    {% endif %}
+    {% endif %}
+    <div class="flex items-center justify-between border-b border-base-300 px-4 py-2 text-xs text-base-content/50">
+      <span class="font-mono">{{ path if not create else 'YAML' }}</span>
+      <span id="editor-pos" class="tabular-nums">Zeile 1, Spalte 1</span>
+    </div>
+    <textarea name="content" id="content" rows="30" spellcheck="false" autocapitalize="off" autocomplete="off"
+              {{ 'readonly' if readonly }}
+              class="block w-full resize-y border-0 bg-base-100 p-4 font-mono text-sm leading-relaxed outline-none focus:outline-none"
+              style="tab-size: 2; min-height: 24rem; white-space: pre; overflow-wrap: normal; overflow-x: auto;">{{ content }}</textarea>
+  </div>
+
+  <aside class="flex flex-col gap-4">
+    {% if not readonly %}
+    <div class="panel">
+      <div class="panel-header">Speichern</div>
+      <div class="flex flex-col gap-3 p-4">
+        <label class="field mb-0"><span class="field-label">Commit-Nachricht (optional)</span>
+          <input type="text" class="input input-sm w-full" name="message" value="{{ message }}"
+                 placeholder="{{ 'Playbook anlegen' if create else 'Playbook ändern' }}: …"></label>
+        <button type="submit" name="action" value="save" class="btn btn-primary btn-sm">{{ icon('check') }}In GitLab speichern</button>
+        <button type="submit" name="action" value="check" class="btn btn-sm" formnovalidate>{{ icon('shield-check') }}Syntax prüfen</button>
+        <p class="text-xs text-base-content/50">Strg+S speichert. „Syntax prüfen“ führt <code>ansible-playbook --syntax-check</code> aus, ohne zu speichern.</p>
+      </div>
+    </div>
+    {% endif %}
+    <div class="panel">
+      <div class="panel-header">Hinweise</div>
+      <div class="p-4 text-sm leading-relaxed text-base-content/70">
+        <p class="mb-2">Das Inventar eines Laufs enthält nur die beim Start gewählten Maschinen — <code>hosts: all</code> trifft also nur diese.
+          Zusätzlich gibt es die Gruppe <code>homelab_hub</code>.</p>
+        {% if not readonly %}
+        <p class="mb-2">Commits stehen in GitLab unter deinem Hub-Benutzer mit dem Zusatz „(Homelab Hub)“.</p>
+        <p>Hat jemand die Datei in GitLab geändert, seit du sie hier geöffnet hast, wird nicht überschrieben.</p>
+        {% endif %}
+      </div>
+    </div>
+    {% if not readonly and not create %}
+    <div class="panel p-4">
+      <button type="submit" form="playbook-delete" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Playbook in GitLab löschen</button>
+    </div>
+    {% endif %}
+  </aside>
+</form>
+{% if not readonly and not create %}
+<form method="post" action="{{ u('/ansible/playbooks/delete') }}" id="playbook-delete"
+      onsubmit="return confirm('{{ path }} in GitLab löschen? Der Commit lässt sich in GitLab zurücknehmen.')">
+  <input type="hidden" name="repo" value="{{ repo.id }}"><input type="hidden" name="path" value="{{ path }}">
+</form>
+{% endif %}
+
+<script>
+(function () {
+  var area = document.getElementById("content"), form = document.getElementById("playbook-form");
+  var pos = document.getElementById("editor-pos"), initial = area.value, submitting = false;
+  function update() {
+    var before = area.value.slice(0, area.selectionStart).split("\n");
+    pos.textContent = "Zeile " + before.length + ", Spalte " + (before[before.length - 1].length + 1);
+  }
+  ["keyup", "click", "input"].forEach(function (ev) { area.addEventListener(ev, update); });
+  if (area.readOnly) return;
+  area.addEventListener("keydown", function (e) {
+    var s = area.selectionStart, end = area.selectionEnd, v = area.value;
+    if (e.key === "Tab") {                       // Einrücken mit zwei Leerzeichen statt Fokuswechsel
+      e.preventDefault();
+      var lineStart = v.lastIndexOf("\n", s - 1) + 1;
+      if (e.shiftKey) {
+        if (v.substr(lineStart, 2) === "  ") { area.setRangeText("", lineStart, lineStart + 2, "end"); area.setSelectionRange(Math.max(lineStart, s - 2), Math.max(lineStart, end - 2)); }
+      } else if (s !== end && v.slice(s, end).indexOf("\n") >= 0) {
+        var block = v.slice(lineStart, end).replace(/^/gm, "  ");
+        area.setRangeText(block, lineStart, end, "select");
+      } else {
+        area.setRangeText("  ", s, end, "end");
+      }
+    } else if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {  // Einrückung übernehmen
+      e.preventDefault();
+      var line = v.slice(v.lastIndexOf("\n", s - 1) + 1, s);
+      var indent = line.match(/^\s*/)[0] + (/:\s*$/.test(line) ? "  " : "");
+      area.setRangeText("\n" + indent, s, end, "end");
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      var btn = form.querySelector('button[value="save"]');
+      if (form.requestSubmit) form.requestSubmit(btn); else btn.click();
+    } else { return; }
+    area.dispatchEvent(new Event("input"));
+  });
+  form.addEventListener("submit", function () { submitting = true; });
+  window.addEventListener("beforeunload", function (e) {
+    if (!submitting && area.value !== initial) { e.preventDefault(); e.returnValue = ""; }
+  });
+})();
+</script>
+{% endblock %}

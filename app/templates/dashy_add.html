@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Aufs Dashboard · {{ entry.name }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(entry.name ~ ' aufs Dashboard', 'Legt einen Eintrag in Dashy an — in einer bestehenden Sektion, einer neuen Sektion oder auf einer neuen Seite. Dashy speichert vorher eine Sicherung seiner Konfiguration.', sub=connection.label) %}
+  <a href="{{ (u('/entries/' ~ entry.id) ~ '#' ~ entry_tab) if entry_tab else u('/dashy/' ~ connection.id ~ '/browse') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}zurück</a>
+{% endcall %}
+{{ ui.flash(None, error or request.query_params.get('error')) }}
+
+<form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/add') }}" class="panel panel-body max-w-3xl">
+  <input type="hidden" name="entry_id" value="{{ entry.id }}">
+  {% if entry_tab %}<input type="hidden" name="entry_tab" value="{{ entry_tab }}">{% endif %}
+  <div class="mb-5">{% include "_dashy_target.html" %}</div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label class="field-label" for="title">Titel</label>
+      <input type="text" class="input w-full" id="title" name="title" value="{{ default_title }}" required>
+    </div>
+    <div class="field">
+      <label class="field-label" for="item_url">URL</label>
+      <input type="text" class="input w-full font-mono" id="item_url" name="item_url" value="{{ default_url }}" required>
+      {% if entry.type == 'host' %}<p class="hint">Adresse der Weboberfläche dieser Maschine, z.B. <code>https://{{ entry.target_address }}:8006</code>.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="field-label" for="description">Beschreibung <span class="font-normal text-base-content/50">(erscheint im Dashboard unter dem Titel bzw. als Tooltip)</span></label>
+    <input type="text" class="input w-full" id="description" name="description" value="{{ default_description }}">
+    {% if default_description %}<p class="hint">Vorgabe: die IP-Adresse des Eintrags — beliebig ergänzen oder leeren.</p>{% endif %}
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label class="field-label" for="icon_mode">Icon</label>
+      <select class="select w-full" id="icon_mode" name="icon_mode"
+              onchange="document.getElementById('icon-custom').hidden = this.value !== 'custom'">
+        <option value="favicon">Favicon der Seite</option>
+        <option value="hl">Dashboard Icons: {{ hl_icon }}</option>
+        <option value="favicon-local">Favicon, lokal geladen</option>
+        <option value="generative">Generiert</option>
+        <option value="custom">eigenes …</option>
+      </select>
+    </div>
+    <div class="field" id="icon-custom" hidden>
+      <label class="field-label" for="icon">Icon-Kennung oder URL</label>
+      <input type="text" class="input w-full font-mono" id="icon" name="icon" placeholder="fas fa-server, si-grafana, sh-plex, https://…">
+    </div>
+  </div>
+
+  <label class="toggle-row mb-2">
+    <input type="checkbox" class="toggle toggle-primary toggle-sm" name="status_check" checked>
+    <span>Status-Check in Dashy <span class="text-base-content/50">(grüner/roter Punkt am Eintrag)</span></span>
+  </label>
+
+  <div class="form-actions mt-4">
+    <button type="submit" class="btn btn-primary" {{ 'disabled' if error }}>{{ icon('plus') }}Hinzufügen</button>
+    <a href="{{ (u('/entries/' ~ entry.id) ~ '#' ~ entry_tab) if entry_tab else u('/dashy/' ~ connection.id ~ '/browse') }}" class="btn btn-ghost">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

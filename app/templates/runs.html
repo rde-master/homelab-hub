@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Läufe — Homelab Hub{% endblock %}
+{% block head %}{% if active %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+{% call ui.header('Läufe', 'Jeder Abgleich mit Auslöser, Ergebnis und Zusammenfassung.') %}
+  {% if active %}<span class="badge badge-info badge-soft gap-2"><span class="loading loading-spinner loading-xs"></span>Lauf aktiv</span>{% endif %}
+{% endcall %}
+
+<div class="panel">
+  <div class="border-b border-base-300 p-3 sm:px-5">{{ ui.filter('#runs-table') }}</div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="runs-table">
+      <thead>
+        <tr><th>Zeit</th><th>Auslöser</th><th>Status</th><th>Trockenlauf</th><th data-no-sort>Zusammenfassung</th></tr>
+      </thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td data-sort-value="{{ r.started_at }}"><a href="{{ u('/runs/' ~ r.id) }}" class="font-medium tabular-nums hover:text-primary">{{ r.started_at | dt }}</a></td>
+          <td class="text-base-content/70">{{ r.trigger }}</td>
+          <td>{{ ui.run_status_badge(r.status) }}</td>
+          <td data-sort-value="{{ 1 if r.dry_run else 0 }}">{{ ui.yesno(r.dry_run) }}</td>
+          <td>
+            <div class="flex flex-wrap gap-1">
+            {% for k, v in r.summary.items() %}<span class="rounded-md bg-base-200 px-1.5 py-0.5 text-xs text-base-content/70">{{ k }} <span class="font-semibold text-base-content tabular-nums">{{ v }}</span></span>{% endfor %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="empty-row">Noch kein Lauf.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

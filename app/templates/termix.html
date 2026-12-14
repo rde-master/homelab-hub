@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Termix — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Verbindung zu einem <a href="https://github.com/Termix-SSH/Termix" target="_blank" rel="noopener" class="link">Termix</a>-SSH-Verbindungsmanager.
+  Kein automatischer Abgleich: Homelab Hub prüft auf Anfrage, ob ein eigener Maschinen-Eintrag dort schon
+  unter Domainnamen oder IP als Host existiert, und bietet Anlegen bzw. Umstellen auf den Domainnamen nur per Klick an.
+{% endset %}
+{% call ui.header('Termix', lead) %}
+  <a href="{{ u('/termix/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Termix verbinden</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if kpis %}{{ ui.kpis(kpis) }}{% endif %}
+
+{% call ui.tiles() %}
+  {% for c in connections %}
+  {% call ui.tile(c.label, href='/termix/' ~ c.id ~ '/browse', ic='square-terminal', tone='neutral', sub=c.url, enabled=c.enabled,
+                  facts=[('TLS-Prüfung', ui.yesno(c.verify_tls))]) %}
+    <a href="{{ u('/termix/' ~ c.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('shuffle', 'size-3.5') }}Vergleichen</a>
+    <a href="{{ u('/termix/' ~ c.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not connections %}
+{% call ui.tile_empty('Noch kein Termix verbunden.', 'square-terminal') %}{% endcall %}
+{% endif %}
+{% endblock %}

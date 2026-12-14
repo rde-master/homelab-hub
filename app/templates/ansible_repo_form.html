@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Playbook-Quelle bearbeiten' if repo else 'Playbook-Quelle anlegen' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Playbook-Quelle bearbeiten' if repo else 'Playbook-Quelle anlegen', sub=(repo.url ~ '/' ~ repo.project) if repo else None) }}
+{{ ui.flash(msg, error) }}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/ansible/repos/' ~ repo.id) if repo else u('/ansible/repos/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ repo.label if repo else '' }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="url">GitLab-Adresse</label>
+        <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ repo.url if repo else '' }}" placeholder="https://gitlab.int.example.com" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="project">Projektpfad</label>
+        <input type="text" class="input w-full font-mono" id="project" name="project" value="{{ repo.project if repo else '' }}" placeholder="gruppe/projekt" required>
+        <p class="hint">Nur der Pfad des Projekts, wie in der GitLab-Adresse nach dem Host — ohne <code>.git</code> und ohne Dateinamen.</p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="branch">Branch</label>
+        <input type="text" class="input w-full font-mono" id="branch" name="branch" value="{{ repo.branch if repo else 'main' }}">
+      </div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="secret">{{ 'Neuer Access-Token (leer = unverändert)' if repo else 'Access-Token (optional bei öffentlichem Projekt)' }}</label>
+      <input type="password" class="input w-full" id="secret" name="secret" autocomplete="off" placeholder="{{ '••••••••' if repo and repo.secret else 'glpat-…' }}">
+      <p class="hint">Project- oder Group-Access-Token bzw. Deploy-Token mit Leserecht auf das Repository (<code>read_repository</code>). Zum Anlegen und Bearbeiten von Playbooks hier im Hub braucht er <code>write_repository</code> (Rolle mindestens Developer).</p>
+    </div>
+    {% if repo and repo.secret %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-sm" name="secret_clear"><span>Gespeicherten Token entfernen</span>
+    </label>
+    {% endif %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="verify_tls" {{ 'checked' if (repo and repo.verify_tls) or not repo }}>
+      <span>TLS-Zertifikat prüfen</span>
+    </label>
+    {% if repo %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="enabled" {{ 'checked' if repo.enabled }}><span>aktiv</span>
+    </label>
+    {% endif %}
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/ansible/repos') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if repo %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <form method="post" action="{{ u('/ansible/repos/' ~ repo.id ~ '/sync') }}" data-progress="Playbook-Quelle abrufen">
+        <button type="submit" class="btn btn-sm btn-primary btn-soft w-full justify-start">{{ icon('refresh-cw') }}Jetzt abrufen</button>
+      </form>
+      <div class="text-xs text-base-content/60">
+        Stand: <span class="font-mono">{{ commit or 'noch nicht abgerufen' }}</span><br>
+        {{ playbooks | length }} Playbook(s) erkannt
+      </div>
+      {% if playbooks %}<ul class="font-mono text-xs text-base-content/70">{% for p in playbooks %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/ansible/repos/' ~ repo.id ~ '/delete') }}" onsubmit="return confirm('Quelle wirklich löschen?')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

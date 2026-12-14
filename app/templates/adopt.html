@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Übernahme — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Übernahme bestehender Einträge', 'Liest eine NPM- und optional eine Pi-hole-Instanz: schlägt neue Einträge vor und zeigt Abweichungen bei bestehenden. Läuft nur auf Anforderung, nie automatisch.') }}
+{{ ui.flash(info, error) }}
+
+<form method="post" action="{{ u('/adopt/scan') }}" class="panel panel-body mb-8 grid items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
+  <label class="flex flex-col gap-1.5">
+    <span class="field-label">NPM-Instanz</span>
+    <select class="select w-full" id="npm_target_id" name="npm_target_id" required>
+      {% for t in npm_targets %}<option value="{{ t.id }}">{{ t.label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="flex flex-col gap-1.5">
+    <span class="field-label">Pi-hole-Instanz (optional)</span>
+    <select class="select w-full" id="pihole_target_id" name="pihole_target_id">
+      <option value="">— keine —</option>
+      {% for t in pihole_targets %}<option value="{{ t.id }}">{{ t.label }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="btn btn-primary">{{ icon('search') }}Lesen</button>
+</form>
+
+{% if candidates is not none %}
+<h2 class="mb-4 text-lg font-semibold tracking-tight">Vorschläge</h2>
+{% if not candidates %}
+{% call ui.alert('info') %}Keine neuen Objekte gefunden — alles bereits übernommen.{% endcall %}
+{% else %}
+<form method="post" action="{{ u('/adopt/confirm') }}">
+  <div class="panel mb-4">
+    <div class="border-b border-base-300 p-3 sm:px-5">{{ ui.filter('#adopt-candidates-table') }}</div>
+    <div class="overflow-x-auto">
+      <table class="data-table sortable" id="adopt-candidates-table">
+        <thead>
+          <tr><th>Typ</th><th>Name</th><th>Ziel-Adresse</th><th>Port</th><th>Schema</th><th>Quelle</th></tr>
+        </thead>
+        <tbody>
+        {% for c in candidates %}
+          <tr>
+            <td>
+              <select name="adopt_type" class="select select-sm w-32">
+                <option value="service" {{ 'selected' if c.suggested_type == 'service' }}>Dienst</option>
+                <option value="host" {{ 'selected' if c.suggested_type == 'host' }}>Maschine</option>
+              </select>
+            </td>
+            <td><input type="text" class="input input-sm w-full min-w-48 font-mono" name="adopt_name" value="{{ c.name }}"></td>
+            <td><input type="text" class="input input-sm w-36 font-mono" name="adopt_address" value="{{ c.target_address or '' }}"></td>
+            <td><input type="number" class="input input-sm w-24 font-mono" name="adopt_port" value="{{ c.target_port or '' }}"></td>
+            <td><input type="text" class="input input-sm w-24" name="adopt_scheme" value="{{ c.scheme or '' }}"></td>
+            <td class="text-xs text-base-content/60">{{ c.source }}<input type="hidden" name="adopt_options" value="{{ c.options_json }}"></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="hint mb-4 text-sm">Alle oben aufgeführten Zeilen werden übernommen. Um eine Zeile
+    auszulassen, den Namen leer lassen — leere Namen werden übersprungen.</p>
+  <button type="submit" class="btn btn-primary">{{ icon('import') }}Übernehmen</button>
+</form>
+{% endif %}
+
+<h2 class="mb-2 mt-10 text-lg font-semibold tracking-tight">Abgleich bestehender Einträge</h2>
+<p class="hint mb-4 text-sm">Vergleicht Einträge, die es hier und auf dem Ziel gibt. „Soll“ ist, was
+  Homelab Hub hält; „Ist“ steht aktuell auf dem Ziel. Angehakte Zeilen übernehmen die Werte des
+  Ziels in den Eintrag — sonst überschreibt der nächste Lauf das Ziel.</p>
+{% if not differences %}
+{% call ui.alert('info') %}Keine Abweichungen — {{ in_sync }} bestehende Einträge stimmen mit dem Ziel überein.{% endcall %}
+{% else %}
+<form method="post" action="{{ u('/adopt/sync') }}">
+  <div class="panel mb-4">
+    <div class="overflow-x-auto">
+      <table class="data-table" id="adopt-diff-table">
+        <thead><tr><th></th><th>Eintrag</th><th>Ziel</th><th>Abweichung (Soll → Ist)</th></tr></thead>
+        <tbody>
+        {% for r in differences %}
+          <tr>
+            <td><input type="checkbox" class="checkbox checkbox-sm" name="sync" value="{{ r.entry_id }}:{{ r.target_id }}"></td>
+            <td class="font-mono">{{ r.name }}</td>
+            <td class="text-xs text-base-content/60">{{ r.target_label }}</td>
+            <td class="text-sm">
+              {% for d in r.diffs %}
+              <div><span class="text-base-content/60">{{ d.label }}:</span>
+                <span class="font-mono">{{ d.soll|truncate(40) }}</span> → <span class="font-mono">{{ d.ist|truncate(40) }}</span></div>
+              {% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <button type="submit" class="btn btn-primary">{{ icon('import') }}Werte aus Ziel übernehmen</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,36 @@
+{# Erwartet `runs` (Zeilen aus list_ansible_runs) und `table_id`. #}
+<div class="panel">
+  <div class="border-b border-base-300 p-3 sm:px-5">{{ ui.filter('#' ~ table_id) }}</div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="{{ table_id }}">
+      <thead>
+        <tr><th>Zeit</th><th>Playbook</th><th>Maschinen</th><th>Auslöser</th><th>Status</th><th data-no-sort></th></tr>
+      </thead>
+      <tbody>
+      {% for r in runs %}
+        {% set names = (r.hosts | fromjson) | map(attribute='name') | list %}
+        <tr>
+          <td data-sort-value="{{ r.created_at }}"><a href="{{ u('/ansible/runs/' ~ r.id) }}" class="font-medium tabular-nums hover:text-primary">{{ r.created_at | dt }}</a></td>
+          <td>
+            <div class="font-mono text-xs">{{ r.playbook }}</div>
+            <div class="text-xs text-base-content/50">{{ r.repo_label }}{% if r.check_mode %} · Prüfmodus{% endif %}</div>
+          </td>
+          <td class="text-xs">{{ names[:3] | join(', ') }}{% if names | length > 3 %} <span class="text-base-content/50">+{{ names | length - 3 }}</span>{% endif %}</td>
+          <td class="text-base-content/70">{{ 'Zeitplan' if r.trigger == 'schedule' else (r.actor or 'manuell') }}</td>
+          <td>{{ ui.dot_badge({'success': 'erfolgreich', 'failed': 'fehlgeschlagen', 'running': 'läuft', 'queued': 'wartet'}.get(r.status, r.status), {'success': 'success', 'failed': 'error', 'running': 'info', 'queued': 'neutral'}.get(r.status, 'neutral')) }}</td>
+          <td>
+            {% if r.status in ('success', 'failed') %}
+            <form method="post" action="{{ u('/ansible/runs/' ~ r.id ~ '/rerun') }}" class="flex justify-end"
+                  onsubmit="return confirm('Playbook {{ r.playbook }} nochmal auf denselben Maschinen ausführen?')">
+              <button type="submit" class="btn btn-ghost btn-xs">{{ icon('refresh-cw', 'size-3.5') }}nochmal</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty-row">Noch kein Lauf.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

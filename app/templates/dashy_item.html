@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} bearbeiten — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Dashy-Eintrag bearbeiten', sub=connection.label ~ ' · ' ~ page.name ~ ' › ' ~ (section.name or 'Sektion')) %}
+  <a href="{{ u(back) }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}zurück</a>
+{% endcall %}
+{{ ui.flash(None, error) }}
+
+<form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/item') }}" class="panel panel-body max-w-3xl">
+  <input type="hidden" name="file" value="{{ file }}">
+  <input type="hidden" name="section_index" value="{{ section_index }}">
+  <input type="hidden" name="item_index" value="{{ item_index }}">
+  <input type="hidden" name="original_url" value="{{ item.url or '' }}">
+  {% if entry_tab %}<input type="hidden" name="entry_tab" value="{{ entry_tab }}"><input type="hidden" name="entry_id" value="{{ entry_id }}">{% endif %}
+
+  <div class="mb-5 flex flex-wrap items-center gap-3 rounded-box border border-base-300 bg-base-200/40 px-4 py-3 text-sm">
+    <span class="text-base-content/60">Steht in</span>
+    <span class="font-medium">{{ page.name }} › {{ section.name or 'Sektion ' ~ (section_index + 1) }}</span>
+    {% if entry %}
+    <span class="ml-auto inline-flex items-center gap-1.5">{{ icon('link-2', 'size-3.5 text-success') }}gehört zu
+      <a href="{{ u('/entries/' ~ entry.id) }}" class="font-medium hover:text-primary">{{ entry.name }}</a></span>
+    {% else %}
+    <span class="ml-auto text-xs text-base-content/50">keinem Eintrag in Homelab Hub zugeordnet</span>
+    {% endif %}
+  </div>
+
+  <section class="subsection">
+    <h2 class="subsection-title">{{ icon('layout-grid', 'size-4 text-base-content/60') }}Abschnitt</h2>
+    {% set form_id = None %}
+    {% include "_dashy_target.html" %}
+    <p class="hint">Eine andere Sektion verschiebt den Eintrag dorthin — auch auf eine andere Seite oder in eine neue Sektion.</p>
+  </section>
+
+  <div class="form-grid">
+    <div class="field">
+      <label class="field-label" for="title">Titel</label>
+      <input type="text" class="input w-full" id="title" name="title" value="{{ item.title or '' }}" required>
+    </div>
+    <div class="field">
+      <label class="field-label" for="url">URL</label>
+      <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ item.url or '' }}" required>
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="field-label" for="description">Beschreibung</label>
+    <div class="flex gap-2">
+      <input type="text" class="input w-full" id="description" name="description" value="{{ item.description or '' }}">
+      {% if ip_description %}
+      <button type="button" class="btn" title="IP-Adresse von {{ entry.name }} eintragen"
+              onclick="var f = document.getElementById('description'); f.value = f.value.trim() && f.value.indexOf('{{ ip_description }}') < 0 ? f.value.trim() + ' · {{ ip_description }}' : '{{ ip_description }}';">
+        {{ icon('network', 'size-4') }}IP {{ ip_description }}
+      </button>
+      {% endif %}
+    </div>
+    <p class="hint">Erscheint im Dashboard unter dem Titel bzw. als Tooltip.</p>
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label class="field-label" for="icon">Icon</label>
+      <input type="text" class="input w-full font-mono" id="icon" name="icon" value="{{ item.icon or 'favicon' }}" list="icon-choices">
+      <datalist id="icon-choices">{% for c in icon_choices %}<option value="{{ c }}">{% endfor %}</datalist>
+      <p class="hint">z.B. <code>favicon</code>, <code>hl-grafana</code> (Dashboard Icons), <code>fas fa-server</code>, <code>si-proxmox</code> oder eine Bild-URL.</p>
+    </div>
+    <div class="field">
+      <label class="field-label" for="open_in">Öffnen in</label>
+      <select class="select w-full" id="open_in" name="open_in">
+        {% for value, label in open_modes %}
+        <option value="{{ value }}" {{ 'selected' if (item.target or 'newtab') == value }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <label class="toggle-row">
+    <input type="checkbox" class="toggle toggle-primary toggle-sm" name="status_check" {{ 'checked' if item.statusCheck }}>
+    <span>Status-Check <span class="text-base-content/50">(grüner/roter Punkt am Eintrag)</span></span>
+  </label>
+  <label class="toggle-row mb-2">
+    <input type="checkbox" class="toggle toggle-primary toggle-sm" name="status_insecure" {{ 'checked' if item.statusCheckAllowInsecure }}>
+    <span>Status-Check auch bei eigenem/ungültigem Zertifikat</span>
+  </label>
+
+  <div class="form-actions mt-4">
+    <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+    <a href="{{ u(back) }}" class="btn btn-ghost">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

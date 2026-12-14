@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Anmelden — Homelab Hub{% endblock %}
+{% block bare_content %}
+<div class="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+  <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--color-primary)_18%,transparent),transparent_60%)]"></div>
+  <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(color-mix(in_oklab,var(--color-base-content)_10%,transparent)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]"></div>
+
+  <div class="relative w-full max-w-sm">
+    <div class="mb-8 flex flex-col items-center gap-3 text-center">
+      <img src="{{ asset('icons/logo.svg') }}" alt="" class="size-14 rounded-2xl shadow-lg shadow-primary/25" width="56" height="56">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">Bei Homelab Hub anmelden</h1>
+        <p class="mt-1 text-sm text-base-content/60">Zentrale Verwaltung interner Domainnamen</p>
+      </div>
+    </div>
+
+    <div class="panel panel-body shadow-xl shadow-base-content/5">
+      {% if error %}
+      <div role="alert" class="alert alert-error alert-soft mb-4 text-sm">
+        {{ icon('circle-alert') }}<span>{{ error }}</span>
+      </div>
+      {% endif %}
+      <form method="post" action="{{ u('/login') }}" class="flex flex-col gap-4">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-medium">Benutzername</span>
+          <input type="text" class="input w-full" id="username" name="username" autocomplete="username" required autofocus>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-medium">Passwort</span>
+          <input type="password" class="input w-full" id="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="btn btn-primary mt-2 w-full">Anmelden</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

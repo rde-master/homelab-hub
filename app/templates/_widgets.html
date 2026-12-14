@@ -1,0 +1,55 @@
+{# Bausteine der Widget-Seiten (iOS-Widgets über Scriptable). In die Bühne zeichnet
+   static/widgets.js — dieselbe Antwort, die auch das iPhone von /api/widget bekommt. #}
+
+{% macro stage(preview) -%}
+<div class="widget-stage" data-widget-stage data-payload='{{ preview | tojson }}'>
+  <div class="widget-canvas" data-widget-canvas role="img" aria-label="Vorschau des Widgets"></div>
+  <div class="widget-modes" role="group" aria-label="Vorschau hell oder dunkel">
+    <button type="button" data-widget-mode="light">Hell</button>
+    <button type="button" data-widget-mode="dark">Dunkel</button>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro sizes(w, current) -%}
+<div class="widget-sizes" role="radiogroup" aria-label="Größe">
+  {% for s in w.SIZES %}
+  <label class="widget-size"><input type="radio" name="size" value="{{ s }}" {{ 'checked' if s == current }}><span>{{ w.SIZE_LABELS[s] }}</span></label>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro area_list(areas, chosen=[], gone=[]) -%}
+{% for a in areas %}
+<label class="toggle-row">
+  <input type="checkbox" class="checkbox checkbox-sm mt-0.5" name="area" value="{{ a.id }}" {{ 'checked' if a.id in chosen }}>
+  <span class="min-w-0"><span class="font-medium">{{ a.label }}</span>{% if a.sub %} <span class="text-xs text-base-content/50">{{ a.sub }}</span>{% endif %}</span>
+</label>
+{% endfor %}
+{% for a in gone %}
+<label class="toggle-row">
+  <input type="checkbox" class="checkbox checkbox-sm mt-0.5" name="area" value="{{ a }}" checked>
+  <span class="text-warning">{{ a }} — diesen Bereich gibt es nicht mehr</span>
+</label>
+{% endfor %}
+{% if not areas and not gone %}<p class="text-sm text-base-content/50">Noch keine Bereiche — sie entstehen mit den ersten Maschinen und Diensten.</p>{% endif %}
+{%- endmacro %}
+
+{% macro script_box(script, address=None) -%}
+<div class="panel mb-6 border-success/60" id="skript">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('circle-check', 'size-4 text-success') }}Skript für Scriptable</span>
+    <button type="button" class="btn btn-primary btn-sm" data-widget-copy="#widget-script">{{ icon('copy') }}<span data-widget-copy-label>Skript kopieren</span></button>
+  </div>
+  <div class="panel-body">
+    <p class="mb-3 max-w-3xl text-sm text-base-content/70">
+      In Scriptable mit <b>+</b> ein neues Skript anlegen und einfügen. Dann auf dem Home-Bildschirm ein Scriptable-Widget
+      in der gewählten Größe hinzufügen, gedrückt halten › <b>Widget bearbeiten</b> › dieses Skript wählen.
+    </p>
+    <textarea id="widget-script" readonly rows="7" class="textarea w-full font-mono text-xs leading-relaxed" spellcheck="false"
+              aria-label="Skript für Scriptable">{{ script }}</textarea>
+    <p class="hint">Das Skript enthält den Zugang dieses Widgets — nicht weitergeben. Es wird nur jetzt angezeigt; geht es verloren,
+      stellt „Neues Skript“ unten ein neues aus.{% if address %} Es ruft <code>{{ address }}/api/widget</code> ab; unter dieser Adresse muss das iPhone den Hub erreichen.{% endif %}</p>
+  </div>
+</div>
+{%- endmacro %}

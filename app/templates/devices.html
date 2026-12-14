@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Geräte im Netz — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Geräte im Netz', 'Alles, was UniFi im Netz gesehen hat. Taucht ein unbekanntes Gerät auf, steht es hier als neu — bis du es abhakst oder als Maschine aufnimmst.') %}
+  {% if data.sources %}
+  <form method="post" action="{{ u('/discover/refresh?next=/devices') }}" data-progress="Netz neu einlesen"><button type="submit" class="btn btn-sm">{{ icon('refresh-cw') }}Neu einlesen</button></form>
+  {% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if not data.sources %}
+{% call ui.alert('info', 'Keine UniFi-Quelle aktiv') %}Die Geräte kommen aus UniFi — unter <a class="link" href="{{ u('/sources/unifi') }}">Integrationen → UniFi</a> eine Quelle anlegen.{% endcall %}
+{% endif %}
+
+{% call ui.kpis(cls='mb-5') %}
+  {{ ui.kpi('Neu', data.new | length, 'scan-search', 'warning' if data.new else 'success', 'abhaken oder aufnehmen' if data.new else 'nichts Unbekanntes') }}
+  {{ ui.kpi('Bekannt', data.known | length, 'wifi', 'neutral', 'je gesehen') }}
+  {{ ui.kpi('Zuletzt eingelesen', age or 'noch nicht', 'clock', 'neutral', 'im Takt des Update-Stands') }}
+  {{ ui.kpi('Meldung', 'an' if data.watching else 'aus', 'bell', 'success' if data.watching else 'neutral',
+            'Handlungsbedarf, Home Assistant, Pushover' if data.watching else 'Geräte werden nur gemerkt') }}
+{% endcall %}
+
+<div class="panel mb-5" id="neu">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('scan-search', 'size-4 text-base-content/60') }}Neu im Netz
+      <span class="badge badge-ghost badge-sm">{{ data.new | length }}</span></span>
+    {% if data.new | length > 1 %}
+    <form method="post" action="{{ u('/devices/ack') }}" onsubmit="return confirm('Alle {{ data.new | length }} neuen Geräte als bekannt vermerken?')">
+      <input type="hidden" name="all" value="1">
+      <button type="submit" class="btn btn-ghost btn-xs">{{ icon('check', 'size-3.5') }}Alle kenne ich</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if data.new %}
+  <ul class="divide-y divide-base-300">
+    {% for d in data.new %}
+    <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+      <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning">{{ icon('wifi' if d.kind == 'wifi' else 'network', 'size-4') }}</span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-x-2 text-sm font-medium">{{ d.name }}
+          {% if d.private %}<span class="badge badge-ghost badge-xs" title="Zufällige MAC-Adresse, wie Handys sie je WLAN vergeben. Wechselt das Gerät sie, erscheint es erneut als neu.">private Adresse</span>{% endif %}
+        </div>
+        <div class="text-xs text-base-content/60">
+          <span class="font-mono">{{ d.ip or 'keine Adresse' }}</span> · <span class="font-mono">{{ d.mac }}</span> · {{ d.kind_label }}{% if d.source %} · UniFi {{ d.source }}{% endif %}
+          · zuerst gesehen {{ d.first_seen | dt }}
+        </div>
+      </div>
+      <div class="flex gap-1">
+        <form method="post" action="{{ u('/devices/ack') }}">
+          <input type="hidden" name="id" value="{{ d.id }}">
+          <button type="submit" class="btn btn-primary btn-soft btn-xs">{{ icon('check', 'size-3.5') }}Kenne ich</button>
+        </form>
+        <a href="{{ u(d.add) }}" class="btn btn-ghost btn-xs" title="Als Maschine in den Hub aufnehmen — Name, Adresse und Verknüpfung sind vorbelegt">{{ icon('plus', 'size-3.5') }}Als Maschine</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="px-5 py-6 text-sm text-base-content/55">Kein unbekanntes Gerät — alles, was gerade im Netz ist, kennt der Hub schon.</p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="flex flex-wrap items-center gap-3 border-b border-base-300 p-3 sm:px-5">
+    <span class="text-sm font-semibold">Bekannte Geräte <span class="badge badge-ghost badge-sm ml-1">{{ data.known | length }}</span></span>
+    <span class="ml-auto">{{ ui.filter('#devices-table') }}</span>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="devices-table">
+      <thead><tr><th>Name</th><th>Adresse</th><th>MAC</th><th>Art</th><th>Zuletzt gesehen</th><th>Zuerst gesehen</th><th data-no-sort></th></tr></thead>
+      <tbody>
+      {% for d in data.known %}
+        <tr>
+          <td class="font-medium">{{ d.name }}{% if d.private %} <span class="badge badge-ghost badge-xs" title="Zufällige MAC-Adresse">privat</span>{% endif %}</td>
+          <td class="font-mono text-xs">{{ d.ip or '—' }}</td>
+          <td class="font-mono text-xs text-base-content/70">{{ d.mac }}</td>
+          <td class="text-sm">{{ d.kind_label }}</td>
+          <td class="whitespace-nowrap text-xs" data-sort="{{ d.last_seen }}">{{ d.last_seen | dt }}</td>
+          <td class="whitespace-nowrap text-xs text-base-content/60" data-sort="{{ d.first_seen }}">{{ d.first_seen | dt }}</td>
+          <td><div class="flex justify-end">
+            <form method="post" action="{{ u('/devices/' ~ d.id ~ '/forget') }}" onsubmit="return confirm('{{ d.name }} vergessen? Taucht das Gerät wieder auf, gilt es als neu.')">
+              <button type="submit" class="btn btn-ghost btn-xs" title="Aus der Liste nehmen">{{ icon('trash-2', 'size-3.5') }}vergessen</button>
+            </form>
+          </div></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty-row">Noch kein Gerät gesehen{{ ' — „Neu einlesen“ holt den Stand aus UniFi.' if data.sources }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<form method="post" action="{{ u('/devices/settings') }}" class="mt-5 flex flex-wrap items-center gap-3">
+  <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm toggle-primary" name="devices_watch" {{ 'checked' if data.watching }}><span>Neue Geräte melden</span></label>
+  <button type="submit" class="btn btn-sm">{{ icon('check', 'size-3.5') }}Speichern</button>
+</form>
+<p class="hint max-w-3xl">Beim ersten Einlesen einer UniFi-Quelle gilt alles Vorhandene als bekannt. Danach steht jedes neue Gerät hier und unter
+  „Handlungsbedarf“; über <a class="link" href="{{ u('/pushover') }}">Pushover</a> und <a class="link" href="{{ u('/homeassistant') }}">Home Assistant</a>
+  kommt es als Benachrichtigung, wenn dort „Neues Gerät im Netz“ gewählt ist. Gelesen wird im Takt des Update-Stands (Einstellungen).</p>
+{% endblock %}

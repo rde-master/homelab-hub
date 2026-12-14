@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% set editing = dest.id %}
+{% block title %}{{ 'Ziel bearbeiten' if editing else 'Ziel anlegen' }} — Dockhand-Backup — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header(('Ziel „' ~ dest.name ~ '“ bearbeiten') if editing else 'Backup-Ziel anlegen', 'Ein restic-Repository, in das Dockhand sichert. Beim Anlegen richtet Dockhand das Repository ein.', sub=connection.label if connection else '') }}
+{{ ui.flash(None, error) }}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+  <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations') }}" class="panel panel-body">
+    <input type="hidden" name="id" value="{{ dest.id or '' }}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Name</span>
+        <input type="text" class="input w-full" name="name" required value="{{ dest.name if dest.name != '?' else '' }}" placeholder="NAS"></label>
+      <label class="field"><span class="field-label">Repository</span>
+        <input type="text" class="input w-full font-mono" name="repository" required value="{{ dest.repository or '' }}" placeholder="/mnt/nas/dockhand  ·  sftp:user@nas:/backup  ·  s3:https://…">
+      </label>
+      <label class="field"><span class="field-label">Repository-Passwort {% if editing %}<span class="text-xs font-normal text-base-content/50">(leer = unverändert)</span>{% endif %}</span>
+        <input type="password" class="input w-full" name="password" autocomplete="new-password" {{ '' if editing else 'required' }}>
+        <span class="hint">Ohne dieses Passwort lässt sich nichts wiederherstellen — sicher aufbewahren.</span></label>
+      <label class="field"><span class="field-label">Pfad auf dem Docker-Host <span class="text-xs font-normal text-base-content/50">(bei lokalem Repository)</span></span>
+        <input type="text" class="input w-full font-mono" name="host_path" value="{{ dest.host_path or '' }}" placeholder="/mnt/nas/dockhand"></label>
+    </div>
+    <label class="field"><span class="field-label">Umgebungsvariablen für restic <span class="text-xs font-normal text-base-content/50">(KEY=Wert je Zeile — z.B. AWS_ACCESS_KEY_ID; leer = unverändert)</span></span>
+      <textarea class="textarea w-full font-mono text-sm" name="env_vars" rows="3" placeholder="AWS_ACCESS_KEY_ID=…&#10;AWS_SECRET_ACCESS_KEY=…"></textarea></label>
+    <details class="mt-2">
+      <summary class="cursor-pointer text-sm font-semibold">SFTP, TLS und zusätzliche restic-Optionen</summary>
+      <div class="mt-3 form-grid">
+        <label class="field"><span class="field-label">SSH-Schlüssel (SFTP) <span class="text-xs font-normal text-base-content/50">(leer = unverändert)</span></span>
+          <textarea class="textarea w-full font-mono text-xs" name="ssh_key" rows="4"></textarea></label>
+        <label class="field"><span class="field-label">known_hosts (SFTP)</span>
+          <textarea class="textarea w-full font-mono text-xs" name="known_hosts" rows="4"></textarea></label>
+        <label class="field"><span class="field-label">CA-Zertifikat (REST/S3 mit eigener CA)</span>
+          <textarea class="textarea w-full font-mono text-xs" name="cacert" rows="4"></textarea></label>
+        <div>
+          <label class="field"><span class="field-label">Optionen für alle Befehle</span>
+            <input type="text" class="input w-full font-mono" name="flags" value="{{ dest.flags or '' }}"></label>
+          <label class="field"><span class="field-label">nur beim Sichern</span>
+            <input type="text" class="input w-full font-mono" name="backup_flags" value="{{ dest.raw.backupFlags or '' }}"></label>
+          <label class="field"><span class="field-label">nur beim Wiederherstellen</span>
+            <input type="text" class="input w-full font-mono" name="restore_flags" value="{{ dest.raw.restoreFlags or '' }}"></label>
+        </div>
+      </div>
+    </details>
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary" data-progress="Ziel speichern">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '#ziele') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+  <aside class="panel">
+    <div class="panel-header">Repository-Formate</div>
+    <div class="space-y-2 p-4 text-sm text-base-content/70">
+      <p><b>Lokal</b> (auch ein auf dem Docker-Host eingehängtes NAS-Share): <code>/pfad/zum/repo</code> — nur für Umgebungen auf demselben Host wie Dockhand.</p>
+      <p><b>SFTP</b>: <code>sftp:user@host:/pfad</code> mit SSH-Schlüssel.</p>
+      <p><b>S3</b>: <code>s3:https://host/bucket/pfad</code> (MinIO, Garage, Wasabi, R2 …) mit <code>AWS_ACCESS_KEY_ID</code>/<code>AWS_SECRET_ACCESS_KEY</code>.</p>
+      <p><b>REST-Server</b>: <code>rest:https://host/pfad</code>. Außerdem <code>b2:</code>, <code>azure:</code>, <code>gs:</code>.</p>
+      <p>SMB/NFS direkt kennt restic nicht — das Share auf dem Docker-Host einhängen und den lokalen Pfad angeben.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

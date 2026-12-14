@@ -1,0 +1,149 @@
+{# Wiederkehrende Oberflächen-Bausteine, global als `ui` verfügbar
+   (siehe main.py), z.B. {{ ui.flash(msg, error) }}. #}
+
+{% macro header(title, lead=None, sub=None) -%}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div class="min-w-0">
+    <h1 class="page-title">{{ title }}</h1>
+    {% if sub %}<p class="mt-0.5 font-mono text-xs text-base-content/50">{{ sub }}</p>{% endif %}
+    {% if lead %}<p class="page-lead">{{ lead }}</p>{% endif %}
+  </div>
+  {% if caller is defined %}<div class="flex flex-wrap items-center gap-2">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro alert(kind, title=None) -%}
+{% set ic = {'success': 'circle-check', 'error': 'circle-alert', 'warning': 'triangle-alert', 'info': 'info'}[kind] %}
+<div role="alert" class="alert alert-{{ kind }} alert-soft mb-5 items-start text-sm">
+  {{ icon(ic, 'size-5 mt-px text-' ~ kind) }}
+  <div class="w-full min-w-0 leading-relaxed">
+    {% if title %}<div class="font-semibold">{{ title }}</div>{% endif %}
+    {{ caller() }}
+  </div>
+</div>
+{%- endmacro %}
+
+{# Befehl o.ä. zum Kopieren: Text in Festbreitschrift, Knopf rechts (Klick-Behandlung in base.html) #}
+{% macro copy(text, label=None, note=None) -%}
+<div class="copy-block">
+  {% if label %}<div class="mb-1 text-xs"><span class="font-semibold text-base-content">{{ label }}</span>{% if note %} <span class="text-base-content/55">— {{ note }}</span>{% endif %}</div>{% endif %}
+  <div class="flex items-start gap-2 rounded-lg border border-base-300 bg-base-200/60 py-1.5 pr-1.5 pl-3">
+    <code class="min-w-0 flex-1 self-center font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-base-content select-all">{{ text }}</code>
+    <button type="button" class="btn btn-ghost btn-xs shrink-0" data-copy="{{ text }}" title="In die Zwischenablage kopieren">kopieren</button>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro flash(msg=None, error=None) -%}
+{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if error %}{% call alert('error') %}{{ error }}{% endcall %}{% endif %}
+{%- endmacro %}
+
+{% macro dot_badge(text, variant='neutral') -%}
+<span class="badge badge-soft badge-{{ variant }} badge-sm gap-1.5 whitespace-nowrap font-medium">
+  <span class="status status-{{ variant }}"></span>{{ text }}
+</span>
+{%- endmacro %}
+
+{% macro enabled_badge(enabled, on='aktiv', off='deaktiviert') -%}
+{{ dot_badge(on, 'success') if enabled else dot_badge(off, 'neutral') }}
+{%- endmacro %}
+
+{% macro run_status_badge(status) -%}
+{% set variant = {'success': 'success', 'partial': 'warning', 'error': 'error', 'aborted': 'error', 'running': 'info', 'skipped': 'neutral'}.get(status, 'neutral') %}
+{{ dot_badge(status, variant) }}
+{%- endmacro %}
+
+{% macro action_status_badge(status) -%}
+{% set variant = {'ok': 'success', 'warning': 'warning', 'error': 'error', 'dry_run': 'info', 'info': 'neutral'}.get(status, 'neutral') %}
+{{ dot_badge(status, variant) }}
+{%- endmacro %}
+
+{% macro filter(selector) -%}
+<label class="input input-sm w-full sm:w-72">
+  {{ icon('search', 'size-4 opacity-50') }}
+  <input type="search" placeholder="Filtern…" data-table-filter="{{ selector }}" aria-label="Tabelle filtern">
+</label>
+{%- endmacro %}
+
+{% macro yesno(value) -%}
+{% if value %}<span class="inline-flex items-center gap-1 text-success">{{ icon('check', 'size-3.5') }}ja</span>
+{%- else %}<span class="text-base-content/50">nein</span>{% endif %}
+{%- endmacro %}
+
+{# „1 Eintrag“ / „3 Einträge“ #}
+{% macro count(n, one, many) -%}{{ n }} {{ one if n == 1 else many }}{%- endmacro %}
+
+{# Kennzahl-Karten nach dem Muster der Übersicht.
+     {{ ui.kpis(cards) }}                       Liste von Karten aus Python (app/kpis.py)
+     {% call ui.kpis() %}{{ ui.kpi('Maschinen', 12, 'server', 'primary', 'in 3 Bereichen', '/list') }}{% endcall %}
+   `tone`: primary, secondary, info, success, warning, error oder neutral. Mit `href` wird die
+   Karte zum Link. Zahlen stehen groß, Text („vor 5 Std“, ein Datum) etwas kleiner. #}
+{% macro kpis(cards=None, cls='mb-6') -%}
+<div class="kpi-grid {{ cls }}">
+  {% for c in cards or [] %}{{ kpi(c.label, c.value, c.icon, c.tone, c.desc, c.href) }}{% endfor %}
+  {% if caller is defined %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro kpi(label, value, ic=None, tone='neutral', desc=None, href=None, title=None) -%}
+{% set text = value | string | striptags | trim %}
+{% set digits = text | replace(' ', '') | replace('/', '') | replace('.', '') | replace(',', '') | replace('%', '') | replace('—', '0') %}
+{% set tag = 'a' if href else 'div' %}
+<{{ tag }}{% if href %} href="{{ href if href.startswith('#') else u(href) }}"{% endif %} class="kpi" data-tone="{{ tone or 'neutral' }}">
+  {% if ic %}<span class="kpi-icon">{{ icon(ic, 'size-5') }}</span>{% endif %}
+  <span class="kpi-body">
+    <span class="kpi-label">{{ label }}</span>
+    <span class="kpi-value{{ '' if digits.isdigit() else ' kpi-value-text' }}">{{ value }}</span>
+    {% if desc %}<span class="kpi-desc" title="{{ title or (desc | string | striptags | trim) }}">{{ desc }}</span>{% endif %}
+  </span>
+</{{ tag }}>
+{%- endmacro %}
+
+{# Kacheln: für wenige, gleichartige Dinge mit eigenen Aktionen (Verbindungen, Zeitpläne,
+   Jobs). Lange Listen zum Sortieren und Vergleichen bleiben Tabellen.
+     {% call ui.tiles() %}
+       {% call ui.tile('Name', href='/ziel', ic='server', tone='info', sub='https://…',
+                       enabled=true, facts=[('Art', 'NPM')], badge=…) %}Knöpfe{% endcall %}
+     {% endcall %}
+   `facts`: Paare (Beschriftung, Wert); leere Werte fallen weg. Der Rumpf sind die Aktionen.
+   `tone` wie bei ui.kpi; er färbt Symbol und Schimmer der Karte. #}
+{% macro tiles(wide=False) -%}
+<div class="tile-grid{{ ' tile-grid-wide' if wide }}">{{ caller() }}</div>
+{%- endmacro %}
+
+{% macro tile(title, href=None, ic='server', tone='neutral', sub=None, enabled=None, facts=[], badge=None, state=None) -%}
+{# ältere Aufrufe übergeben noch Klassen wie „bg-info/10 text-info“ — der Farbname steckt darin #}
+{% set tn = namespace(v='neutral') %}
+{% for n in ['primary', 'secondary', 'accent', 'info', 'success', 'warning', 'error'] %}{% if n in (tone or '') %}{% set tn.v = n %}{% endif %}{% endfor %}
+<article class="tile{{ ' tile-off' if enabled is not none and not enabled }}" data-tone="{{ tn.v }}">
+  <div class="tile-head">
+    <span class="tile-icon">{{ icon(ic, 'size-5') }}</span>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {% if href %}<a href="{{ u(href) }}" class="tile-title">{{ title }}</a>{% else %}<span class="tile-title">{{ title }}</span>{% endif %}
+        {{ badge or '' }}
+      </div>
+      {% if sub %}<div class="tile-sub">{{ sub }}</div>{% endif %}
+    </div>
+    {% if state %}{{ state }}{% elif enabled is not none %}{{ enabled_badge(enabled) }}{% endif %}
+  </div>
+  {% if facts %}
+  <dl class="tile-facts">
+    {% for label, value in facts %}{% if value is not none and value != '' %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endif %}{% endfor %}
+  </dl>
+  {% endif %}
+  {% if caller is defined %}<div class="tile-actions">{{ caller() }}</div>{% endif %}
+</article>
+{%- endmacro %}
+
+{# Leerer Zustand statt einer leeren Tabelle. Der Rumpf ist der Knopf zum Anlegen. #}
+{% macro tile_empty(text, ic='plus') -%}
+<div class="tile-empty">
+  <span class="tile-icon">{{ icon(ic, 'size-5') }}</span>
+  <p>{{ text }}</p>
+  {% if caller is defined %}<div class="flex flex-wrap justify-center gap-2">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}

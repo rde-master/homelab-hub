@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Pi-hole-Sync — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Pi-hole-Sync', 'Ein Pi-hole ist Master, alle anderen werden auf seinen Stand gebracht — Gruppen, Blocklisten, Domains, Clients und auf Wunsch Teile der Konfiguration. Dazu der Stand jeder Instanz: Version, Gravity-Datenbank, fehlerhafte Listen.') %}
+  {% if master_id and targets | length > 1 %}
+  <form method="post" action="{{ u('/pihole/sync') }}">
+    <input type="hidden" name="dry_run" value="1">
+    <button type="submit" class="btn btn-sm">{{ icon('search') }}Probelauf</button>
+  </form>
+  <form method="post" action="{{ u('/pihole/sync') }}">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('shuffle') }}Jetzt synchronisieren</button>
+  </form>
+  {% endif %}
+  {% if targets %}
+  <form method="post" action="{{ u('/pihole/gravity') }}">
+    <input type="hidden" name="target_id" value="all">
+    <button type="submit" class="btn btn-ghost btn-sm" title="Blocklisten auf allen aktiven Pi-holes neu laden (pihole -g)">{{ icon('refresh-cw') }}Gravity überall</button>
+  </form>
+  {% endif %}
+{% endcall %}
+{% include "_pihole_nav.html" %}
+{{ ui.flash(msg, error) }}
+
+{% if not targets %}
+{% call ui.alert('info') %}
+  Noch kein Pi-hole-Ziel angelegt — unter <a class="link" href="{{ u('/targets/new') }}">Ziele</a> die Pi-hole-Instanzen eintragen.
+{% endcall %}
+{% else %}
+{% if not master_id %}
+{% call ui.alert('info', 'Noch kein Master festgelegt') %}
+  Unten unter „Einstellungen“ das Pi-hole wählen, dessen Blocklisten und Einstellungen auf die anderen übertragen werden.
+{% endcall %}
+{% endif %}
+
+<section class="mb-8">
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <h2 class="subsection-title mb-0">{{ icon('activity', 'size-4 text-base-content/60') }}Stand der Pi-holes</h2>
+    <button type="button" class="btn btn-ghost btn-xs" id="pihole-status-reload">{{ icon('refresh-cw', 'size-3.5') }}Neu abfragen</button>
+  </div>
+  <div id="pihole-status" data-src="{{ u('/pihole/status') }}">
+    <div class="panel flex items-center gap-2 p-6 text-sm text-base-content/60"><span class="loading loading-spinner loading-sm"></span>Pi-holes werden abgefragt …</div>
+  </div>
+</section>
+
+<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+  <form method="post" action="{{ u('/pihole/settings') }}" class="panel panel-body">
+    <h2 class="subsection-title">{{ icon('settings', 'size-4 text-base-content/60') }}Einstellungen</h2>
+
+    <div class="mb-5 overflow-x-auto rounded-box border border-base-300">
+      <table class="data-table">
+        <thead><tr><th>Pi-hole</th><th class="text-center">Master</th><th class="text-center">Synchronisieren</th><th>Maschine (für Update)</th></tr></thead>
+        <tbody>
+        {% for t in targets %}
+          <tr>
+            <td>
+              <div class="font-medium">{{ t.label }}</div>
+              <div class="font-mono text-xs text-base-content/50">{{ t.url }}</div>
+              {% if not t.enabled %}<span class="badge badge-ghost badge-xs">Ziel deaktiviert</span>{% endif %}
+            </td>
+            <td class="text-center">
+              <input type="radio" class="radio radio-primary radio-sm" name="master" value="{{ t.id }}" {{ 'checked' if master_id == t.id }}
+                     aria-label="{{ t.label }} als Master" {{ 'disabled' if not t.enabled }}>
+            </td>
+            <td class="text-center">
+              <input type="checkbox" class="toggle toggle-primary toggle-sm" name="include_{{ t.id }}" {{ 'checked' if t.id not in excluded }}
+                     aria-label="{{ t.label }} synchronisieren" title="Als Replika einbeziehen (für den Master ohne Wirkung)">
+            </td>
+            <td>
+              {% set auto = auto_hosts.get(t.id) %}
+              <select class="select select-sm w-full min-w-48" name="host_{{ t.id }}">
+                <option value="">{{ ('automatisch: ' ~ auto.name) if auto else 'automatisch (nicht gefunden)' }}</option>
+                {% for e in host_entries %}
+                <option value="{{ e.id }}" {{ 'selected' if update_hosts.get(t.id) == e.id }}>{{ e.name }}</option>
+                {% endfor %}
+              </select>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="hint -mt-3 mb-5">
+      Es gibt genau einen Master. Alle anderen aktiven, eingeschalteten Pi-holes sind Replikas und spiegeln ihn:
+      Was auf dem Master fehlt, wird dort gelöscht. Vorher zeigt der Probelauf, was passieren würde.
+    </p>
+
+    <div class="grid gap-5 md:grid-cols-2">
+      <section>
+        <h3 class="field-label mb-2">Übertragen</h3>
+        {% for key, label, hint in gravity_items %}
+        <label class="toggle-row">
+          <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="item_{{ key }}" {{ 'checked' if key in items }}>
+          <span>{{ label }}{% if hint %} <span class="block text-xs text-base-content/50">{{ hint }}</span>{% endif %}</span>
+        </label>
+        {% endfor %}
+      </section>
+      <section>
+        <h3 class="field-label mb-2">Konfiguration</h3>
+        {% for key, label, hint in config_items %}
+        <label class="toggle-row">
+          <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="item_{{ key }}" {{ 'checked' if key in items }}>
+          <span>{{ label }}{% if hint %} <span class="block text-xs text-base-content/50">{{ hint }}</span>{% endif %}</span>
+        </label>
+        {% endfor %}
+        <p class="hint">Die lokalen DNS-Einträge werden nie übertragen — die schreibt der normale Abgleich je Ziel.</p>
+      </section>
+    </div>
+
+    <div class="mt-5 grid gap-x-5 md:grid-cols-2">
+      <label class="toggle-row mb-3">
+        <input type="checkbox" class="toggle toggle-primary toggle-sm" name="pihole_sync_gravity" {{ 'checked' if values.pihole_sync_gravity == '1' }}>
+        <span>Gravity auf der Replika ausführen, wenn sich Blocklisten geändert haben</span>
+      </label>
+      <label class="toggle-row mb-3">
+        <input type="checkbox" class="toggle toggle-primary toggle-sm" name="pihole_sync_enabled" {{ 'checked' if values.pihole_sync_enabled == '1' }}>
+        <span>automatisch synchronisieren</span>
+      </label>
+      <div class="field">
+        <label class="field-label" for="pihole_sync_interval_minutes">Intervall (Minuten)</label>
+        <input type="number" min="5" class="input w-full" id="pihole_sync_interval_minutes" name="pihole_sync_interval_minutes" value="{{ values.pihole_sync_interval_minutes }}">
+      </div>
+      <div class="field">
+        <label class="field-label" for="pihole_gravity_max_age_days">Gravity gilt als veraltet nach (Tagen)</label>
+        <input type="number" min="1" class="input w-full" id="pihole_gravity_max_age_days" name="pihole_gravity_max_age_days" value="{{ values.pihole_gravity_max_age_days }}">
+        <p class="hint">Pi-hole lädt die Listen standardmäßig wöchentlich neu.</p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="pihole_update_credential_id">SSH-Zugangsdaten für „Pi-hole aktualisieren“</label>
+      <select class="select w-full" id="pihole_update_credential_id" name="pihole_update_credential_id">
+        <option value="">— keine —</option>
+        {% for c in credentials %}
+        <option value="{{ c.id }}" {{ 'selected' if values.pihole_update_credential_id == c.id | string }}>{{ c.label }} ({{ c.username }})</option>
+        {% endfor %}
+      </select>
+      <p class="hint">
+        Das Update läuft als eingebautes Ansible-Playbook (<code>pihole -up</code> mit sudo) auf der oben zugeordneten Maschine
+        und erscheint unter <a class="link" href="{{ u('/ansible') }}">Ansible</a>. Zugangsdaten werden dort unter
+        <a class="link" href="{{ u('/ansible/credentials') }}">Zugangsdaten</a> verwaltet. Pi-holes in Docker werden stattdessen
+        über ein neues Image aktualisiert.
+      </p>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+    </div>
+  </form>
+
+  <section class="panel">
+    <div class="panel-header">
+      <span class="flex items-center gap-2">{{ icon('history', 'size-4 text-base-content/60') }}Letzte Aufträge</span>
+    </div>
+    <ul class="divide-y divide-base-300">
+      {% for j in jobs %}
+      <li>
+        <a href="{{ u('/pihole/jobs/' ~ j.id) }}" class="flex flex-wrap items-center gap-2 px-5 py-2.5 text-sm hover:bg-base-200/50">
+          {{ ui.run_status_badge(j.status) }}
+          <span class="font-medium">
+            {% if j.kind == 'sync' %}{{ 'Probelauf' if j.dry_run else 'Sync' }}{% else %}Gravity · {{ target_labels.get(j.target_id, 'gelöschtes Ziel') }}{% endif %}
+          </span>
+          <span class="ml-auto text-xs text-base-content/50">{{ j.created_at | dt }} · {{ j.trigger }}</span>
+        </a>
+      </li>
+      {% else %}
+      <li class="empty-row">Noch keine Aufträge.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endif %}
+
+<script>
+(function () {
+  var box = document.getElementById("pihole-status");
+  if (!box) return;
+  var placeholder = box.innerHTML;
+  function load(event) {
+    box.innerHTML = placeholder;
+    // beim Klick auf „Neu abfragen“ mit Fortschrittsfeld (static/progress.js)
+    var request = event && window.hubProgress
+      ? window.hubProgress.fetch("Stand der Pi-holes abfragen", box.dataset.src, { credentials: "same-origin" })
+      : fetch(box.dataset.src, { credentials: "same-origin" });
+    request
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (html) { box.innerHTML = html; })
+      .catch(function (e) {
+        box.innerHTML = '<div role="alert" class="alert alert-error alert-soft text-sm">Stand konnte nicht abgefragt werden (' +
+          String(e.message).replace(/[<>&]/g, "") + ")</div>";
+      });
+  }
+  document.getElementById("pihole-status-reload").addEventListener("click", load);
+  load();
+  {% if running %}setTimeout(function () { location.reload(); }, 15000);{% endif %}
+})();
+</script>
+{% endblock %}

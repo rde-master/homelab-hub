@@ -1,0 +1,31 @@
+{# Zielauswahl auf dem Dashboard: bestehende Sektion, neue Sektion auf einer
+   Seite oder neue Seite. Erwartet `targets`, optional `form_id` (Felder
+   gehören dann per form="…" zu einem Formular außerhalb). #}
+{% set fa = ('form="' ~ form_id ~ '"') if form_id is defined and form_id else '' %}
+<div class="flex flex-wrap items-end gap-3" data-dashy-target>
+  <label class="flex flex-col gap-1">
+    <span class="text-xs text-base-content/60">Ziel auf dem Dashboard</span>
+    <select class="select select-sm w-72" name="target" {{ fa | safe }} required
+            onchange="var box = this.closest('[data-dashy-target]'); var mode = (JSON.parse(this.value || '{}').mode) || '';
+                      box.querySelector('[data-new-section]').hidden = !(mode === 'new_section' || mode === 'new_page');
+                      box.querySelector('[data-new-page]').hidden = mode !== 'new_page';">
+      <option value="">— auswählen —</option>
+      {% for g in targets %}
+      <optgroup label="Seite: {{ g.page }}">
+        {% for o in g.options %}<option value="{{ o.value }}" {{ 'selected' if o.selected }}>{{ o.label }}</option>{% endfor %}
+      </optgroup>
+      {% endfor %}
+      <optgroup label="Neu">
+        <option value='{"mode": "new_page"}'>＋ neue Seite …</option>
+      </optgroup>
+    </select>
+  </label>
+  <label class="flex flex-col gap-1" data-new-page hidden>
+    <span class="text-xs text-base-content/60">Name der neuen Seite</span>
+    <input type="text" class="input input-sm w-48" name="new_page" placeholder="z.B. Homelab" {{ fa | safe }}>
+  </label>
+  <label class="flex flex-col gap-1" data-new-section hidden>
+    <span class="text-xs text-base-content/60">Name der neuen Sektion</span>
+    <input type="text" class="input input-sm w-48" name="new_section" placeholder="z.B. Monitoring" {{ fa | safe }}>
+  </label>
+</div>

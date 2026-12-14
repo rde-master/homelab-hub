@@ -1,0 +1,13 @@
+services:
+  homelab-hub:
+    build: .
+    image: homelab-hub:latest
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS}:${PORT}:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - TZ=${TZ}
+      - SECRET_KEY=${SECRET_KEY}
+      - LOG_LEVEL=${LOG_LEVEL}

@@ -1,0 +1,137 @@
+{# Bausteine der IP-Adressverwaltung. Klassen ausgeschrieben, damit Tailwind sie findet. #}
+{% set ipam_bg = {'primary': 'bg-primary', 'secondary': 'bg-secondary', 'accent': 'bg-accent', 'info': 'bg-info',
+                  'success': 'bg-success', 'warning': 'bg-warning', 'error': 'bg-error', 'neutral': 'bg-neutral'} %}
+{% set ipam_soft = {'primary': 'bg-primary/10 text-primary', 'secondary': 'bg-secondary/10 text-secondary',
+                    'accent': 'bg-accent/10 text-accent', 'info': 'bg-info/10 text-info', 'success': 'bg-success/10 text-success',
+                    'warning': 'bg-warning/15 text-warning', 'error': 'bg-error/10 text-error', 'neutral': 'bg-base-300 text-base-content/70'} %}
+
+{% macro usage_bar(s) -%}
+<div class="flex h-2.5 w-full overflow-hidden rounded-full bg-base-200" title="{{ s.used }} belegt · {{ s.reserved }} reserviert · {{ s.seen }} nur im Netz gesehen · {{ s.free }} frei">
+  <div class="{{ ipam_bg[s.category.color] or 'bg-primary' }}" style="width: {{ s.percent_used }}%"></div>
+  <div class="bg-warning/70" style="width: {{ s.percent_reserved }}%"></div>
+  <div class="bg-base-content/25" style="width: {{ s.percent_seen }}%"></div>
+</div>
+{%- endmacro %}
+
+{% macro status_badge(a) -%}
+{% if a.status == 'used' %}{{ ui.dot_badge('belegt', 'success') }}
+{% elif a.status == 'reserved' %}{{ ui.dot_badge('reserviert', 'warning') }}
+{% elif a.status == 'seen' %}{{ ui.dot_badge('nur im Netz', 'neutral') }}
+{% elif a.status == 'gateway' %}{{ ui.dot_badge('Gateway', 'info') }}
+{% elif a.status == 'child' %}{{ ui.dot_badge('Unterkategorie', 'info') }}
+{% else %}<span class="text-xs text-base-content/40">frei</span>{% endif %}
+{% if a.conflict %}<span class="badge badge-error badge-soft badge-sm ml-1" title="Mehrere Maschinen oder MAC-Adressen auf dieser IP">Konflikt</span>{% endif %}
+{%- endmacro %}
+
+{% macro proxmox_cell(a) -%}
+<td class="text-xs">
+  {% for h in a.hosts or [] %}
+  {% set p = h.proxmox %}
+  <div class="flex flex-col gap-0.5 {{ 'mt-1.5' if not loop.first }}">
+    {% if p and p.missing %}
+    <a href="{{ u('/entries/' ~ h.id) }}#hardware" class="text-base-content/50 hover:text-primary">{{ 'wird ausgelesen …' if p.status == 'running' else 'Auslesen fehlgeschlagen' }}</a>
+    {% elif p and p.self %}
+    <span class="inline-flex items-center gap-1.5 text-base-content/70">{{ icon('server', 'size-3.5 opacity-60') }}ist selbst Proxmox-Host{% if p.bridge %} · {{ p.bridge }}{% if p.ports %} ({{ p.ports | join(', ') }}){% endif %}{% endif %}</span>
+    {% elif p %}
+    <span class="inline-flex items-center gap-1.5 font-medium">
+      {{ icon('server', 'size-3.5 opacity-60') }}
+      {% if p.node_entry %}<a href="{{ u('/entries/' ~ p.node_entry.id) }}" class="hover:text-primary">{{ p.node }}</a>{% else %}{{ p.node }}{% endif %}
+      {% if p.node_ip %}<span class="font-mono font-normal text-base-content/50">{{ p.node_ip }}</span>{% endif %}
+    </span>
+    <span class="text-base-content/60">
+      {% if p.vmid %}{{ p.type }} {{ p.vmid }}{% if p.status and p.status != 'running' %} <span class="text-warning">({{ p.status }})</span>{% endif %}{% endif %}
+      {% if p.bridge %} · {{ p.nic ~ ' → ' if p.nic }}{{ p.bridge }}{% if p.ports %} → {{ p.ports | join(', ') }}{% endif %}{% endif %}
+      {% if p.vlan %} · VLAN {{ p.vlan }}{% endif %}
+    </span>
+    {% else %}
+    <a href="{{ u('/entries/' ~ h.id) }}#hardware" class="text-base-content/40 hover:text-primary" title="Hardware im Eintrag auslesen, um den Proxmox-Host zu sehen">kein Proxmox-Host bekannt</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</td>
+{%- endmacro %}
+
+{% macro address_cells(a, next_url, virtual=False) -%}
+<td class="font-mono text-sm tabular-nums" data-sort-value="{{ '%039d' | format(a.value) }}">{{ a.ip }}{% if a.ip_end %}<span class="text-base-content/40"> – </span>{{ a.ip_end }}{% endif %}</td>
+<td>{{ status_badge(a) }}</td>
+<td>
+  {% if a.status == 'child' %}
+  <div class="flex flex-wrap items-center gap-1.5">
+    {% for ch in a.children %}<a href="{{ u('/ipam/' ~ ch.id) }}" class="inline-flex items-center gap-1.5 font-medium hover:text-primary">{{ icon('network', 'size-3.5 opacity-60') }}{{ ch.name }}</a>{% endfor %}
+    <span class="text-xs text-base-content/50">({{ a.size }} Adressen, dort gezählt)</span>
+  </div>
+  {% elif a.status != 'free' %}
+  <div class="flex flex-col gap-0.5">
+    {% for h in a.hosts %}
+    <a href="{{ u('/entries/' ~ h.id) }}" class="inline-flex items-center gap-1.5 font-medium hover:text-primary">
+      {{ icon('server', 'size-3.5 opacity-60') }}{{ h.name }}
+      {% if h.kind %}<span class="badge badge-ghost badge-xs">{{ h.kind }}</span>{% endif %}
+      {% if not h.enabled %}<span class="badge badge-ghost badge-xs">deaktiviert</span>{% endif %}
+    </a>
+    {% endfor %}
+    {% for r in a.reservations %}
+    <span class="inline-flex items-center gap-1.5">{{ icon('key-round', 'size-3.5 opacity-60') }}{{ r.label }}
+      {% if r.address_end %}<span class="text-xs text-base-content/50">({{ r.address }} – {{ r.address_end }})</span>{% endif %}</span>
+    {% endfor %}
+    {% if not a.hosts and not a.reservations and a.clients %}
+    <span class="inline-flex items-center gap-1.5 text-base-content/70">{{ icon('wifi', 'size-3.5 opacity-60') }}{{ a.clients[0].name or 'unbekanntes Gerät' }}
+      {% if a.clients[0].device %}<span class="badge badge-ghost badge-xs">{{ a.clients[0].device }}</span>{% endif %}</span>
+    {% endif %}
+    {% if a.status == 'gateway' %}<span class="text-base-content/70">Gateway des Netzes</span>{% endif %}
+  </div>
+  {% endif %}
+</td>
+{% if virtual %}{{ proxmox_cell(a) }}{% endif %}
+<td>
+  <div class="flex flex-wrap gap-1">
+  {% for svc in a.services or [] %}
+    <a href="{{ u('/entries/' ~ svc.id) }}" class="rounded-md bg-base-200 px-1.5 py-0.5 text-xs hover:text-primary" title="{{ svc.scheme }}://{{ a.ip }}:{{ svc.port }}">
+      {{ svc.name }}{% if svc.port %}<span class="text-base-content/50">:{{ svc.port }}</span>{% endif %}</a>
+  {% endfor %}
+  </div>
+</td>
+<td class="text-xs text-base-content/60">
+  {% for c in a.clients or [] %}
+  <div class="whitespace-nowrap">
+    <span class="font-mono">{{ c.mac }}</span>
+    {% if c.uplink %}· {{ c.uplink.device }}{% if c.uplink.port %} Port {{ c.uplink.port }}{% endif %}{% if not c.uplink.wired %} (WLAN){% endif %}{% endif %}
+  </div>
+  {% endfor %}
+</td>
+<td class="text-end">
+  {% if a.status == 'free' %}
+  <button type="button" class="btn btn-ghost btn-xs" onclick="ipamReserve('{{ a.ip }}')">{{ icon('plus', 'size-3.5') }}reservieren</button>
+  {% else %}
+  {% for r in a.reservations if not r.address_end %}
+  <form method="post" action="{{ u('/ipam/reservations/' ~ r.id ~ '/delete') }}" onsubmit="return confirm('Reservierung „{{ r.label }}“ aufheben?')">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('x', 'size-3.5') }}aufheben</button>
+  </form>
+  {% endfor %}
+  {% endif %}
+</td>
+{%- endmacro %}
+
+{% macro reservation_form(next_url, cat=None) -%}
+<form method="post" action="{{ u('/ipam/reservations/new') }}" id="ipam-reserve-form" class="grid gap-3 p-4 sm:grid-cols-2">
+  <input type="hidden" name="next" value="{{ next_url }}">
+  <label class="field mb-0"><span class="field-label">Adresse</span>
+    <input type="text" class="input input-sm w-full font-mono" name="address" id="ipam-reserve-address" required
+           placeholder="{{ cat.next_free[0] if cat and cat.next_free else '192.168.1.50' }}"></label>
+  <label class="field mb-0"><span class="field-label">Bis (optional, für Bereiche)</span>
+    <input type="text" class="input input-sm w-full font-mono" name="address_end" placeholder="z.B. DHCP-Pool-Ende"></label>
+  <label class="field mb-0"><span class="field-label">Bezeichnung</span>
+    <input type="text" class="input input-sm w-full" name="label" required placeholder="Drucker, DHCP-Pool, …"></label>
+  <label class="field mb-0"><span class="field-label">MAC (optional)</span>
+    <input type="text" class="input input-sm w-full font-mono" name="mac"></label>
+  <label class="field mb-0 sm:col-span-2"><span class="field-label">Notiz</span>
+    <input type="text" class="input input-sm w-full" name="note"></label>
+  <div class="sm:col-span-2"><button type="submit" class="btn btn-primary btn-sm">{{ icon('plus') }}Reservieren</button></div>
+</form>
+<script>
+function ipamReserve(ip) {
+  var f = document.getElementById("ipam-reserve-address");
+  f.value = ip; f.scrollIntoView({behavior: "smooth", block: "center"}); f.form.querySelector("[name=label]").focus();
+}
+</script>
+{%- endmacro %}

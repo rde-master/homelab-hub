@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Zeitpläne — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Ansible', 'Zeitpläne: Playbooks regelmäßig und automatisch auf einer oder mehreren Maschinen ausführen.') %}
+  <a href="{{ u('/ansible/schedules/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Zeitplan anlegen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% include "_ansible_nav.html" %}
+{% call ui.tiles(wide=true) %}
+  {% for row in rows %}
+  {% set s = row.s %}
+  {% set hosts %}{{ row.hosts[:3] | join(', ') }}{% if row.hosts | length > 3 %} <span class="font-normal text-base-content/50">+{{ row.hosts | length - 3 }}</span>{% endif %}{% endset %}
+  {% set last %}{% if row.last %}<a href="{{ u('/ansible/runs/' ~ row.last.id) }}">{{ ui.dot_badge({'success': 'erfolgreich', 'failed': 'fehlgeschlagen', 'running': 'läuft', 'queued': 'wartet'}.get(row.last.status, row.last.status), {'success': 'success', 'failed': 'error', 'running': 'info'}.get(row.last.status, 'neutral')) }}</a>{% else %}<span class="font-normal text-base-content/40">noch keiner</span>{% endif %}{% endset %}
+  {% set cron %}<span class="font-mono text-xs">{{ s.cron }}</span>{% endset %}
+  {% call ui.tile(s.label, href='/ansible/schedules/' ~ s.id, ic='clock', tone='primary',
+                  sub=s.playbook ~ ((' · ' ~ row.repo.label) if row.repo else '') ~ (' · Prüfmodus' if s.check_mode else ''),
+                  enabled=s.enabled,
+                  facts=[('Zeitplan', cron), ('Nächster Lauf', row.next or '—'), ('Letzter Lauf', last), ('Maschinen', hosts)]) %}
+    <form method="post" action="{{ u('/ansible/schedules/' ~ s.id ~ '/run') }}" onsubmit="return confirm('Zeitplan jetzt ausführen?')"><button class="btn btn-primary btn-soft btn-xs">{{ icon('play', 'size-3.5') }}jetzt ausführen</button></form>
+    <a href="{{ u('/ansible/schedules/' ~ s.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not rows %}
+{% call ui.tile_empty('Noch kein Zeitplan.', 'clock') %}{% endcall %}
+{% endif %}
+{% endblock %}

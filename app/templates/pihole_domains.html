@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Allowlist' if list_type == 'allow' else 'Denylist' }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Pi-hole-Sync', 'Einzelne Domains, die Pi-hole immer erlaubt (Allowlist, früher Whitelist) oder immer sperrt (Denylist, früher Blacklist) — mit Erklärung, wozu die Domain gehört.') %}{% endcall %}
+{% include "_pihole_nav.html" %}
+{{ ui.flash(msg, error) }}
+
+{% if not selected %}
+{% call ui.alert('info') %}Kein aktives Pi-hole-Ziel — unter <a class="link" href="{{ u('/targets/new') }}">Ziele</a> eines anlegen.{% endcall %}
+{% else %}
+{% set picker_path = '/pihole/domains' %}{% set picker_extra = {'type': list_type} %}
+{% include "_pihole_picker.html" %}
+{% set is_allow = list_type == 'allow' %}
+
+<div role="tablist" class="tabs tabs-border mb-5">
+  <a role="tab" href="{{ u('/pihole/domains?type=allow&target=' ~ selected.id) }}" class="tab gap-2 {{ 'tab-active' if is_allow }}">
+    <span class="size-2.5 rounded-full bg-success"></span>Erlaubt (Allowlist)<span class="badge badge-ghost badge-sm">{{ counts.allow }}</span>
+  </a>
+  <a role="tab" href="{{ u('/pihole/domains?type=deny&target=' ~ selected.id) }}" class="tab gap-2 {{ 'tab-active' if not is_allow }}">
+    <span class="size-2.5 rounded-full bg-error"></span>Gesperrt (Denylist)<span class="badge badge-ghost badge-sm">{{ counts.deny }}</span>
+  </a>
+</div>
+
+<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+  <section class="panel">
+    <div class="flex flex-wrap items-center gap-2 border-b border-base-300 p-3 sm:px-5">
+      <label class="input input-sm w-full sm:w-64">
+        {{ icon('search', 'size-4 opacity-50') }}
+        <input type="search" placeholder="Domain, Anbieter, Kommentar …" id="domain-filter" aria-label="Einträge filtern">
+      </label>
+      <div class="flex flex-wrap gap-1.5" id="category-chips">
+        <button type="button" class="btn btn-xs btn-active" data-category="">alle</button>
+        {% for c in categories %}
+        <button type="button" class="btn btn-xs gap-1.5" data-category="{{ c.key }}">
+          <span class="size-2 rounded-full" style="background: {{ c.color }}"></span>{{ c.label }}<span class="text-base-content/50">{{ c.count }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    {% if counts.without_comment %}
+    <div class="border-b border-base-300 bg-base-200/40 px-5 py-2 text-xs text-base-content/60">
+      {{ counts.without_comment }} Eintr{{ 'ag' if counts.without_comment == 1 else 'äge' }} ohne Kommentar — „Erklärung als Kommentar übernehmen“ schreibt sie in Pi-hole, damit sie auch dort lesbar ist.
+    </div>
+    {% endif %}
+
+    <ul class="divide-y divide-base-300" id="domain-list">
+      {% for r in rows %}
+      {% set i = r.info %}
+      <li class="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] {{ 'opacity-50' if not r.enabled }}"
+          data-category="{{ i.category }}" data-search="{{ (r.domain ~ ' ' ~ (i.provider or '') ~ ' ' ~ (r.comment or '') ~ ' ' ~ i.category_label) | lower }}"
+          style="box-shadow: inset 3px 0 0 {{ i.color }}">
+        <div class="min-w-0">
+          <div class="break-all font-mono text-sm font-medium">{{ i.domain or r.domain }}</div>
+          <div class="mt-1 flex flex-wrap gap-1">
+            {% if r.kind == 'exact' %}<span class="badge badge-ghost badge-xs">genau diese Domain</span>
+            {% elif i.domain %}<span class="badge badge-ghost badge-xs" title="{{ r.domain }}">inkl. aller Subdomains</span>
+            {% else %}<span class="badge badge-ghost badge-xs">Suchmuster</span>{% endif %}
+            {% if not r.enabled %}<span class="badge badge-ghost badge-xs">deaktiviert</span>{% endif %}
+            {% for g in r.groups_named if g != 'Default' %}<span class="badge badge-outline badge-xs">{{ g }}</span>{% endfor %}
+          </div>
+          {% if not i.domain %}<div class="mt-1 break-all font-mono text-[0.7rem] text-base-content/50">{{ r.domain }}</div>{% endif %}
+          <div class="mt-1 text-[0.7rem] text-base-content/40">seit {{ r.date_added | unix }}</div>
+        </div>
+
+        <div class="min-w-0 text-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold">{{ i.provider or 'Unbekannter Anbieter' }}</span>
+            <span class="badge badge-soft badge-{{ i.variant }} badge-xs">{{ i.category_label }}</span>
+            {% if i.confidence == 'Vermutung' %}<span class="text-[0.7rem] text-base-content/50" title="Aus dem Namen abgeleitet, nicht sicher">vermutet</span>{% endif %}
+          </div>
+          <p class="mt-1 text-base-content/80">{{ i.what }}</p>
+          <p class="mt-1 text-xs italic text-base-content/60">{{ i.why }}</p>
+          {% if r.comment %}
+          <p class="mt-2 rounded bg-base-200/60 px-2 py-1 text-xs"><span class="text-base-content/50">Kommentar in Pi-hole:</span> {{ r.comment }}</p>
+          {% elif i.confidence != 'unbekannt' %}
+          <form method="post" action="{{ u('/pihole/domains/comment') }}" class="mt-2">
+            <input type="hidden" name="target_id" value="{{ selected.id }}">
+            <input type="hidden" name="domain" value="{{ r.domain }}"><input type="hidden" name="type" value="{{ r.type }}"><input type="hidden" name="kind" value="{{ r.kind }}">
+            <button type="submit" class="btn btn-ghost btn-xs -ml-2" title="Erklärung als Kommentar in Pi-hole speichern — dann steht sie auch in der Pi-hole-Oberfläche">{{ icon('pencil', 'size-3.5') }}Erklärung als Kommentar übernehmen</button>
+          </form>
+          {% else %}
+          <p class="mt-2 text-xs text-base-content/50">Kein Kommentar — ein kurzer Grund hilft später beim Aufräumen.</p>
+          {% endif %}
+        </div>
+
+        <div class="flex items-start justify-end gap-1">
+          {% if i.domain %}
+          <a href="https://duckduckgo.com/?q={{ (i.domain ~ ' domain') | urlencode }}" target="_blank" rel="noopener noreferrer"
+             class="btn btn-ghost btn-square btn-xs" title="Im Web nachschlagen" aria-label="Im Web nachschlagen">{{ icon('search', 'size-3.5') }}</a>
+          {% endif %}
+          <form method="post" action="{{ u('/pihole/domains/toggle') }}">
+            <input type="hidden" name="target_id" value="{{ selected.id }}">
+            <input type="hidden" name="domain" value="{{ r.domain }}"><input type="hidden" name="type" value="{{ r.type }}"><input type="hidden" name="kind" value="{{ r.kind }}">
+            <input type="hidden" name="enabled" value="{{ '0' if r.enabled else '1' }}">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm mt-0.5" {{ 'checked' if r.enabled }} onchange="this.form.submit()" aria-label="aktiv">
+          </form>
+          <form method="post" action="{{ u('/pihole/domains/delete') }}" onsubmit="return confirm('{{ r.domain | replace("'", "") }} von der {{ 'Allowlist' if is_allow else 'Denylist' }} entfernen?')">
+            <input type="hidden" name="target_id" value="{{ selected.id }}">
+            <input type="hidden" name="domain" value="{{ r.domain }}"><input type="hidden" name="type" value="{{ r.type }}"><input type="hidden" name="kind" value="{{ r.kind }}">
+            <button type="submit" class="btn btn-ghost btn-square btn-xs text-base-content/40 hover:text-error" title="Entfernen" aria-label="Entfernen">{{ icon('trash-2', 'size-3.5') }}</button>
+          </form>
+        </div>
+        {% if others %}
+        <div class="flex flex-wrap gap-3 text-[0.7rem] text-base-content/50 md:col-span-3">
+          {% for tid, t in others.items() %}
+          {% set p = r.presence.get(tid) %}
+          <span class="flex items-center gap-1"><span class="link-dot" data-state="{{ 'ok' if p == 'ok' else ('none' if p == 'missing' else 'warn') }}"></span>{{ t.label }}{{ ' fehlt' if p == 'missing' else (' nicht abrufbar' if p == 'unknown' else '') }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </li>
+      {% else %}
+      <li class="empty-row">Keine Einträge auf der {{ 'Allowlist' if is_allow else 'Denylist' }}.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <form method="post" action="{{ u('/pihole/domains/add') }}" class="panel panel-body xl:sticky xl:top-6">
+    <h2 class="subsection-title">{{ icon('plus', 'size-4 text-base-content/60') }}{{ 'Domain erlauben' if is_allow else 'Domain sperren' }}</h2>
+    <input type="hidden" name="target_id" value="{{ selected.id }}">
+    <input type="hidden" name="type" value="{{ list_type }}">
+    <div class="field">
+      <label class="field-label" for="new-domain">Domain(s)</label>
+      <input type="text" class="input w-full font-mono" id="new-domain" name="domain" required autocomplete="off"
+             placeholder="{{ 's.youtube.com' if is_allow else 'werbung.example.com' }}">
+      <p class="hint">Mehrere durch Leerzeichen trennen. Eine kopierte Adresse (https://…/pfad) wird automatisch auf die Domain gekürzt.</p>
+    </div>
+    <div class="field">
+      <label class="field-label" for="new-mode">Gilt für</label>
+      <select class="select w-full" id="new-mode" name="mode">
+        <option value="exact">genau diese Domain</option>
+        <option value="wildcard">die Domain und alle Subdomains</option>
+        <option value="regex">Suchmuster (regulärer Ausdruck)</option>
+      </select>
+    </div>
+
+    <div id="explain-preview" class="mb-4 hidden rounded-box border border-base-300 bg-base-200/50 p-3 text-sm">
+      <div class="mb-1 text-xs font-medium uppercase tracking-wide text-base-content/50">Was ist das?</div>
+      <div class="flex flex-wrap items-center gap-2"><span class="font-semibold" data-x="provider"></span><span class="badge badge-soft badge-xs" data-x="category"></span></div>
+      <p class="mt-1" data-x="what"></p>
+      <p class="mt-1 text-xs italic text-base-content/60" data-x="why"></p>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="new-comment">Kommentar <span class="font-normal text-base-content/50">(warum?)</span></label>
+      <input type="text" class="input w-full" id="new-comment" name="comment" placeholder="z.B. „sonst lädt die Banking-App nicht“">
+    </div>
+    <label class="toggle-row mb-3">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="auto_comment" checked>
+      <span>ohne Kommentar die Erklärung als Kommentar eintragen</span>
+    </label>
+    {% if groups | length > 1 %}
+    <div class="field">
+      <span class="field-label">Gruppen</span>
+      <div class="flex flex-wrap gap-4">
+        {% for g in groups %}<label class="toggle-row py-0"><input type="checkbox" class="checkbox checkbox-sm" name="groups" value="{{ g.id }}" {{ 'checked' if g.id == 0 }}><span>{{ g.name }}</span></label>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <button type="submit" class="btn {{ 'btn-success' if is_allow else 'btn-error' }} w-full">{{ icon('plus') }}{{ 'Erlauben' if is_allow else 'Sperren' }}</button>
+  </form>
+</div>
+
+<script>
+(function () {
+  var list = document.getElementById("domain-list");
+  var filter = document.getElementById("domain-filter");
+  var chips = Array.prototype.slice.call(document.querySelectorAll("#category-chips [data-category]"));
+  var category = "";
+  function apply() {
+    var q = (filter.value || "").toLowerCase().trim();
+    Array.prototype.slice.call(list.querySelectorAll("li[data-category]")).forEach(function (li) {
+      li.hidden = (category && li.dataset.category !== category) || (q && li.dataset.search.indexOf(q) < 0);
+    });
+  }
+  filter.addEventListener("input", apply);
+  chips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      category = chip.dataset.category;
+      chips.forEach(function (c) { c.classList.toggle("btn-active", c === chip); });
+      apply();
+    });
+  });
+
+  // Vorschau „Was ist das?“ beim Eintippen
+  var input = document.getElementById("new-domain"), mode = document.getElementById("new-mode");
+  var box = document.getElementById("explain-preview"), timer = null;
+  function field(name) { return box.querySelector('[data-x="' + name + '"]'); }
+  function preview() {
+    var value = (input.value.trim().split(/\s+/)[0] || "").replace(/^https?:\/\//, "").split("/")[0];
+    if (!value) { box.classList.add("hidden"); return; }
+    var url = "{{ u('/pihole/domains/explain') }}?type={{ list_type }}&mode=" + encodeURIComponent(mode.value) + "&domain=" + encodeURIComponent(value);
+    fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (info) {
+      if (!info.category_label) { box.classList.add("hidden"); return; }
+      field("provider").textContent = info.provider || "Unbekannter Anbieter";
+      field("category").textContent = info.category_label;
+      field("category").className = "badge badge-soft badge-xs badge-" + info.variant;
+      field("what").textContent = info.what;
+      field("why").textContent = info.why;
+      box.classList.remove("hidden");
+    }).catch(function () { box.classList.add("hidden"); });
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(preview, 250); }
+  input.addEventListener("input", schedule);
+  mode.addEventListener("change", schedule);
+})();
+</script>
+{% endif %}
+{% endblock %}

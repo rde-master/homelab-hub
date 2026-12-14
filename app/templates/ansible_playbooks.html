@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Playbooks — Ansible — Homelab Hub{% endblock %}
+{% macro last_run(run) -%}
+{% if run %}
+<a href="{{ u('/ansible/runs/' ~ run.id) }}" class="inline-flex items-center gap-1.5 text-xs hover:text-primary">
+  {{ ui.dot_badge({'success': 'erfolgreich', 'failed': 'fehlgeschlagen', 'running': 'läuft', 'queued': 'wartet'}.get(run.status, run.status), {'success': 'success', 'failed': 'error', 'running': 'info', 'queued': 'neutral'}.get(run.status, 'neutral')) }}
+  <span class="tabular-nums text-base-content/60">{{ run.created_at | dt }}</span>
+</a>
+{% else %}<span class="text-xs text-base-content/40">noch nie</span>{% endif %}
+{%- endmacro %}
+{% macro plays(p) -%}
+<div class="flex flex-col gap-0.5 text-xs text-base-content/70">
+  {% for play in p.plays[:3] %}
+  <div class="truncate">
+    {% if play.import %}<span class="text-base-content/50">importiert</span> <span class="font-mono">{{ play.import }}</span>
+    {% else %}{{ play.name or 'Play ohne Namen' }} <span class="text-base-content/50">→ <span class="font-mono">{{ play.hosts }}</span>{% if play.roles %} · {{ play.roles }} Rolle(n){% endif %}{% if play.tasks %} · {{ play.tasks }} Task(s){% endif %}</span>{% endif %}
+  </div>
+  {% endfor %}
+  {% if p.plays | length > 3 %}<div class="text-base-content/50">+{{ p.plays | length - 3 }} weitere Plays</div>{% endif %}
+</div>
+{%- endmacro %}
+{% block content %}
+{% call ui.header('Ansible', 'Alle Playbooks der Quellen — anlegen und bearbeiten direkt hier, gespeichert wird als Commit in GitLab.') %}
+  {% if groups %}<a href="{{ u('/ansible/playbooks/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Neues Playbook</a>{% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% include "_ansible_nav.html" %}
+
+<form method="post" action="{{ u('/ansible/setup-playbooks') }}" class="panel mb-6">
+  <div class="panel-header">Einrichtungs-Playbooks für Maschinen</div>
+  <div class="p-4 text-sm text-base-content/70">Laufen über die Knöpfe im Reiter „Docker &amp; Proxmox“ einer Maschine.
+    Eingebaute Vorlagen lassen sich in eine Quelle kopieren und dann hier bearbeiten.</div>
+  <div class="grid gap-4 px-4 pb-4 md:grid-cols-2 xl:grid-cols-3">
+    {% for action, a in setup.items() %}
+    <div class="field mb-0">
+      <label class="field-label" for="setup-{{ action }}">{{ a.label }}</label>
+      <select class="select select-sm w-full font-mono" id="setup-{{ action }}" name="{{ action }}">
+        {% for group in setup_choices | groupby('group') %}
+        <optgroup label="{{ group.grouper }}">
+          {% for c in group.list %}<option value="{{ c.value }}" {{ 'selected' if c.value == a.current }}>{{ c.label }}</option>{% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+      {% if a.error %}<p class="hint text-error">{{ a.error }}</p>{% endif %}
+      <div class="mt-1.5 flex flex-wrap items-center gap-1">
+        {% if a.repo %}
+        <a href="{{ u('/ansible/playbooks/edit?repo=' ~ a.repo.id ~ '&path=' ~ (a.playbook | urlencode)) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+        {% else %}
+        <a href="{{ u('/ansible/playbooks/edit?builtin=1&path=' ~ a.builtin) }}" class="btn btn-ghost btn-xs">{{ icon('scroll-text', 'size-3.5') }}ansehen</a>
+        {% for g in groups if g.writable %}
+        <button type="submit" form="setup-copy-{{ action }}-{{ g.repo.id }}" class="btn btn-ghost btn-xs" title="Als playbooks/{{ a.builtin }} in {{ g.repo.label }} anlegen und verwenden">{{ icon('import', 'size-3.5') }}nach {{ g.repo.label }} kopieren</button>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="field mb-0">
+      <label class="field-label" for="setup-credential">Vorgeschlagene Zugangsdaten</label>
+      <select class="select select-sm w-full" id="setup-credential" name="credential_id">
+        <option value="">— beim Start wählen —</option>
+        {% for c in credentials %}<option value="{{ c.id }}" {{ 'selected' if c.id | string == setup_credential }}>{{ c.label }} ({{ c.username }})</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+  <div class="px-4 pb-4"><button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button></div>
+</form>
+{% for action, a in setup.items() if not a.repo %}{% for g in groups if g.writable %}
+<form method="post" action="{{ u('/ansible/setup-playbooks/copy') }}" id="setup-copy-{{ action }}-{{ g.repo.id }}" class="hidden">
+  <input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="repo" value="{{ g.repo.id }}">
+</form>
+{% endfor %}{% endfor %}
+
+{% if not groups %}
+{% call ui.alert('info', 'Noch keine Playbook-Quelle') %}
+  Lege unter <a href="{{ u('/ansible/repos/new') }}" class="link">Playbook-Quellen</a> ein GitLab-Projekt an — danach erscheinen hier dessen Playbooks.
+{% endcall %}
+{% endif %}
+
+{% for g in groups %}
+{% set r = g.repo %}
+<div class="panel mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+    <div class="min-w-0">
+      <div class="font-semibold">{{ r.label }} <span class="badge badge-ghost badge-sm ml-1">{{ g.playbooks | length }}</span></div>
+      <div class="font-mono text-xs text-base-content/50">{{ r.project }} · {{ r.branch }} · {{ g.commit or 'noch nicht abgerufen' }}</div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1">
+      <a href="{{ r.url }}/{{ r.project }}/-/tree/{{ r.branch }}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">{{ icon('external-link', 'size-3.5') }}GitLab</a>
+      <form method="post" action="{{ u('/ansible/playbooks/sync') }}" data-progress="Playbook-Quelle abrufen"><input type="hidden" name="repo" value="{{ r.id }}">
+        <button class="btn btn-ghost btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Abrufen</button></form>
+      <a href="{{ u('/ansible/playbooks/new?repo=' ~ r.id) }}" class="btn btn-xs">{{ icon('plus', 'size-3.5') }}Neues Playbook</a>
+    </div>
+  </div>
+  {% if g.error %}<div class="p-3 sm:px-5">{% call ui.alert('error') %}{{ g.error }}{% endcall %}</div>{% endif %}
+  {% if not g.writable %}
+  <div class="border-b border-base-300 px-3 py-2 text-xs text-warning sm:px-5">
+    Für diese Quelle ist kein Access-Token hinterlegt — Speichern nach GitLab geht erst mit einem Token mit <code>write_repository</code>
+    (<a href="{{ u('/ansible/repos/' ~ r.id) }}" class="link">Quelle bearbeiten</a>).
+  </div>
+  {% endif %}
+  <div class="overflow-x-auto">
+    <table class="data-table sortable">
+      <thead><tr><th>Playbook</th><th>Plays</th><th>Letzter Lauf</th><th data-no-sort></th></tr></thead>
+      <tbody>
+      {% for p in g.playbooks %}
+        <tr>
+          <td><a href="{{ u('/ansible/playbooks/edit?repo=' ~ r.id ~ '&path=' ~ (p.path | urlencode)) }}" class="font-mono text-sm font-medium hover:text-primary">{{ p.path }}</a></td>
+          <td class="max-w-md">{{ plays(p) }}</td>
+          <td data-sort-value="{{ p.last_run.created_at if p.last_run else '' }}">{{ last_run(p.last_run) }}</td>
+          <td><div class="flex justify-end gap-1">
+            <a href="{{ u('/ansible/run?repo=' ~ r.id ~ '&playbook=' ~ (p.path | urlencode)) }}" class="btn btn-ghost btn-xs">{{ icon('play', 'size-3.5') }}starten</a>
+            <a href="{{ u('/ansible/playbooks/edit?repo=' ~ r.id ~ '&path=' ~ (p.path | urlencode)) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+          </div></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty-row">Keine Playbooks gefunden. <a href="{{ u('/ansible/playbooks/new?repo=' ~ r.id) }}" class="link">Das erste anlegen</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+
+{% if builtin %}
+<div class="panel">
+  <div class="border-b border-base-300 p-3 sm:px-5">
+    <div class="font-semibold">{{ builtin_label }} <span class="badge badge-ghost badge-sm ml-1">{{ builtin | length }}</span></div>
+    <div class="text-xs text-base-content/50">Gehören zur App und werden von ihr selbst gestartet (z.B. Pi-hole-Update) — nur lesbar.</div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Playbook</th><th>Plays</th><th>Letzter Lauf</th><th data-no-sort></th></tr></thead>
+      <tbody>
+      {% for p in builtin %}
+        <tr>
+          <td><a href="{{ u('/ansible/playbooks/edit?builtin=1&path=' ~ (p.path | urlencode)) }}" class="font-mono text-sm font-medium hover:text-primary">{{ p.path }}</a></td>
+          <td class="max-w-md">{{ plays(p) }}</td>
+          <td>{{ last_run(p.last_run) }}</td>
+          <td><div class="flex justify-end"><a href="{{ u('/ansible/playbooks/edit?builtin=1&path=' ~ (p.path | urlencode)) }}" class="btn btn-ghost btn-xs">{{ icon('scroll-text', 'size-3.5') }}ansehen</a></div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Dockhand-Backup — Homelab Hub{% endblock %}
+{% macro run_badge(run) -%}
+{% if run %}<a href="{{ u('/backup/runs/' ~ run.id) }}" title="{{ run.error or '' }}">{{ ui.dot_badge(labels.get(run.status, run.status), variants.get(run.status, 'neutral')) }}</a>{% endif %}
+{%- endmacro %}
+{% block content %}
+{% call ui.header('Dockhand-Backup', 'Sicherungen der Docker-Volumes und Stacks in Dockhand vom Hub aus steuern. Der Zeitplan liegt im Hub, damit jeder Lauf mit vollständigem Log in der Historie steht.') %}
+  {% if connections | length > 1 %}
+  <form method="get" class="flex items-center gap-2" onchange="location.href = {{ u('/backup/dockhand/') | tojson }} + this.conn.value">
+    <select class="select select-sm" name="conn">
+      {% for c in connections %}<option value="{{ c.id }}" {{ 'selected' if connection and connection.id == c.id }}>{{ c.label }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
+  <a href="{{ u('/backup/history?art=dockhand') }}" class="btn btn-ghost btn-sm">{{ icon('history') }}Historie</a>
+  {% if connection and not data.error %}
+  <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/new') }}" class="btn btn-sm">{{ icon('hard-drive') }}Ziel</a>
+  <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Sicherung</a>
+  {% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% if not connections %}
+{% call ui.alert('info', 'Keine Dockhand-Verbindung') %}
+  Unter <a href="{{ u('/dockhand') }}" class="link">Integrationen → Dockhand</a> eine Verbindung anlegen. Das API-Token braucht die Rechte für Backups.
+{% endcall %}
+{% elif not connection %}
+{% call ui.tiles() %}{% for c in connections %}{% call ui.tile(c.label, href='/backup/dockhand/' ~ c.id, ic='container', tone='primary', sub=c.url) %}{% endcall %}{% endfor %}{% endcall %}
+{% elif data.error %}
+{% call ui.alert('warning', 'Dockhand-Backups nicht abrufbar') %}{{ data.error }}{% endcall %}
+{% else %}
+
+{# --- Konfigurationen --- #}
+<div class="panel mb-6" id="sicherungen">
+  <div class="panel-header">Sicherungen <span class="badge badge-ghost badge-sm ml-1">{{ data.configs | length }}</span></div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Was</th><th>Umgebung</th><th>Ziel</th><th>Volumes</th><th>Aufbewahrung</th><th>Zeitplan (Hub)</th><th>Letzter Lauf</th><th></th></tr></thead>
+      <tbody>
+      {% for c in data.configs %}
+        {% set last = c.running or c.last_run %}
+        <tr>
+          <td><div class="font-medium">{{ c.target }}</div>
+            <div class="text-xs text-base-content/50">{{ 'Stack' if c.type == 'stack' else 'Container' }}{{ ' · deaktiviert' if not c.enabled }}{{ ' · stoppt vorher' if c.stop_before }}</div></td>
+          <td class="text-sm">{{ c.environment or c.environment_id or '—' }}</td>
+          <td class="text-sm">{{ c.destination.name if c.destination else (c.destination_id or '—') }}</td>
+          <td class="text-sm">{{ 'alle' if c.all_volumes else (c.volumes | join(', ')) }}</td>
+          <td class="text-xs">{% for key, label in retention_keys if c.retention.get(key) %}{{ c.retention[key] }} {{ label }}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</td>
+          <td class="text-sm">
+            {% if c.hub and c.hub.cron %}<span class="font-mono text-xs">{{ c.hub.cron }}</span>{% if not c.hub.enabled %} {{ ui.dot_badge('pausiert', 'neutral') }}{% endif %}
+              {% if c.next_run %}<div class="text-xs text-base-content/50">nächster {{ c.next_run.strftime('%d.%m., %H:%M') }}</div>{% endif %}
+            {% else %}<span class="text-base-content/50">von Hand</span>{% endif %}
+            {% if c.schedule %}
+            <div class="mt-1 text-xs text-warning">Dockhand hat eigenen Cron <code>{{ c.schedule }}</code>
+              <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs/' ~ c.id ~ '/adopt') }}" class="inline">
+                <button class="link" type="submit">in den Hub übernehmen</button></form></div>
+            {% endif %}
+          </td>
+          <td class="whitespace-nowrap text-sm">{% if last %}{{ run_badge(last) }}<div class="text-xs text-base-content/50">{{ last.created_at | dt }}</div>
+            {% elif c.last_at %}<span class="text-xs text-base-content/50">in Dockhand: {{ c.last_at | dt }}</span>{% else %}—{% endif %}</td>
+          <td>
+            <div class="flex flex-wrap justify-end gap-1">
+              {% if c.running %}
+              <a href="{{ u('/backup/runs/' ~ c.running.id) }}" class="btn btn-info btn-soft btn-xs">{{ icon('activity', 'size-3.5') }}läuft</a>
+              {% else %}
+              <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs/' ~ c.id ~ '/run') }}" onsubmit="return confirm('{{ c.target }} jetzt sichern?{{ ' Der Container wird dabei kurz gestoppt.' if c.stop_before }}')">
+                <input type="hidden" name="label" value="{{ c.target }}">
+                <button type="submit" class="btn btn-primary btn-soft btn-xs">{{ icon('play', 'size-3.5') }}sichern</button>
+              </form>
+              {% endif %}
+              <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '/snapshots?config=' ~ c.id) }}" class="btn btn-ghost btn-xs">{{ icon('camera', 'size-3.5') }}Snapshots</a>
+              <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs/' ~ c.id ~ '/edit') }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}</a>
+              <details class="dropdown dropdown-end">
+                <summary class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}</summary>
+                <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs/' ~ c.id ~ '/delete') }}" class="dropdown-content z-10 w-72 rounded-box border border-base-300 bg-base-100 p-3 text-sm shadow"
+                      onsubmit="return confirm('Sicherung „{{ c.target }}“ in Dockhand löschen?')">
+                  <label class="mb-2 flex items-center gap-2"><input type="checkbox" class="checkbox checkbox-sm" name="delete_snapshots">auch alle Snapshots löschen</label>
+                  <button type="submit" class="btn btn-error btn-sm w-full">Konfiguration löschen</button>
+                </form>
+              </details>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="empty-row">Noch keine Sicherung in Dockhand.
+          {% if data.destinations %}<a class="link" href="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs/new') }}">Jetzt anlegen</a>{% else %}Zuerst unten ein Ziel anlegen.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# --- Ziele --- #}
+<div class="mb-6" id="ziele">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">Ziele (restic-Repositories) <span class="badge badge-ghost badge-sm">{{ data.destinations | length }}</span></h2>
+  {% call ui.tiles(wide=true) %}
+    {% for d in data.destinations %}
+    {% call ui.tile(d.name, href='/backup/dockhand/' ~ connection.id ~ '/destinations/' ~ d.id ~ '/edit', ic='hard-drive', tone='info',
+                    sub=d.repository, facts=[('Pfad auf dem Host', d.host_path or None)]) %}
+      <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/' ~ d.id ~ '/test') }}" data-progress="Ziel prüfen">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('shield-check', 'size-3.5') }}testen</button>
+      </form>
+      <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/' ~ d.id ~ '/init') }}" data-progress="Repository anlegen">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('plus', 'size-3.5') }}anlegen (init)</button>
+      </form>
+      <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '/snapshots?destination=' ~ d.id) }}" class="btn btn-ghost btn-xs">{{ icon('camera', 'size-3.5') }}Snapshots</a>
+      <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/' ~ d.id ~ '/task') }}" class="join">
+        <input type="hidden" name="label" value="{{ d.name }}">
+        <select name="task" class="select select-xs join-item">
+          {% for key, label in tasks.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          <option value="verify">Daten prüfen (verify, 5 %)</option>
+        </select>
+        <button type="submit" class="btn btn-xs join-item" onclick="return confirm('Wartung auf „{{ d.name }}“ starten?')">{{ icon('play', 'size-3.5') }}</button>
+      </form>
+      <form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/' ~ d.id ~ '/delete') }}" onsubmit="return confirm('Ziel „{{ d.name }}“ aus Dockhand entfernen? Das Repository selbst bleibt.')">
+        <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}</button>
+      </form>
+    {% endcall %}
+    {% endfor %}
+  {% endcall %}
+  {% if not data.destinations %}
+  {% call ui.tile_empty('Noch kein Ziel. Dockhand sichert mit restic — lokal, per SFTP, S3, B2, Azure, GCS oder REST-Server.', 'hard-drive') %}
+    <a href="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Ziel anlegen</a>
+  {% endcall %}
+  {% endif %}
+</div>
+
+{# --- Letzte Läufe --- #}
+<div class="panel mb-6">
+  <div class="panel-header flex items-center justify-between"><span>Letzte Läufe</span>
+    <a href="{{ u('/backup/history?art=dockhand') }}" class="link text-xs font-normal">ganze Historie</a></div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Start</th><th>Art</th><th>Was</th><th>Dauer</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td class="whitespace-nowrap text-sm"><a class="link" href="{{ u('/backup/runs/' ~ r.id) }}">{{ r.created_at | dt }}</a>
+            <div class="text-xs text-base-content/50">{{ 'Zeitplan' if r.trigger == 'schedule' else (r.actor or 'von Hand') }}</div></td>
+          <td class="text-sm">{{ kind_labels.get(r.kind, r.kind) }}</td>
+          <td>{{ r.label }}{% if r.error %}<div class="truncate text-xs text-error" title="{{ r.error }}">{{ r.error }}</div>{% endif %}</td>
+          <td class="whitespace-nowrap text-sm tabular-nums">{{ duration(r) }}</td>
+          <td>{{ run_badge(r) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="empty-row">Noch keine Läufe.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if data.orphans %}
+{% call ui.alert('info', 'Zeitpläne ohne Konfiguration') %}
+  Zu {{ data.orphans | map(attribute='label') | join(', ') }} gibt es in Dockhand keine Konfiguration mehr; ihre Läufe bleiben in der Historie.
+{% endcall %}
+{% endif %}
+{% endif %}
+
+<div class="panel">
+  <div class="panel-header">So arbeiten Hub und Dockhand zusammen</div>
+  <div class="p-4 text-sm leading-relaxed text-base-content/70">
+    <p class="mb-2">Was gesichert wird (Volumes, Compose-Dateien), wohin und wie viele Snapshots bleiben, steht in Dockhand — der Hub legt es dort an und ändert es.
+      <b>Wann</b> gesichert wird, steht im Hub: Dockhand selbst bekommt keinen Zeitplan, sonst liefe die Sicherung doppelt.</p>
+    <p class="mb-2">Backups sind in Dockhand eine Beta-Funktion (ab 1.0.38) und müssen mit <code>FEAT_BACKUPS_ENABLED=true</code> eingeschaltet sein. Das API-Token braucht
+      die Rechte <code>backups:view</code> und <code>backups:manage</code>.</p>
+    <p>Fehlgeschlagene Läufe stehen unter <a class="link" href="{{ u('/attention') }}">Handlungsbedarf</a> und kommen als Benachrichtigung „Sicherungslauf fehlgeschlagen“.</p>
+  </div>
+</div>
+{% endblock %}

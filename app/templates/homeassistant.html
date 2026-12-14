@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Home Assistant — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Home Assistant', 'Den Stand des Hubs als Sensoren nach Home Assistant übertragen und dort benachrichtigen lassen — nicht erreichbar, Backup, Updates, fehlgeschlagene Läufe.') %}
+  {% if configured %}
+  <form method="post" action="{{ u('/homeassistant/check') }}" data-progress="Verbindung zu Home Assistant prüfen"><button type="submit" class="btn btn-sm">{{ icon('activity') }}Verbindung prüfen</button></form>
+  <form method="post" action="{{ u('/homeassistant/push') }}" data-progress="An Home Assistant übertragen"><button type="submit" class="btn btn-primary btn-sm">{{ icon('refresh-cw') }}Jetzt übertragen</button></form>
+  {% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if connect_error %}{% call ui.alert('warning', 'Home Assistant nicht abrufbar') %}{{ connect_error }}{% endcall %}{% endif %}
+
+{# Stand #}
+{% set sending = values.ha_enabled == '1' and configured %}
+{% call ui.kpis(cls='mb-5') %}
+  {{ ui.kpi('Verbindung', (info.name or 'Home Assistant') if info else ('nicht erreichbar' if configured else 'nicht eingerichtet'),
+            'house', 'success' if info else ('warning' if configured else 'neutral'),
+            ('Version ' ~ (info.version or 'unbekannt')) if info else ('siehe Meldung oben' if configured else 'Adresse und Token eintragen')) }}
+  {{ ui.kpi('Übertragung', ('alle ' ~ values.ha_push_minutes ~ ' Min') if sending else 'aus', 'refresh-cw',
+            'success' if sending else 'neutral', ui.count(preview | length, 'Sensor', 'Sensoren')) }}
+  {% set last_desc %}{% if not last %}—{% elif not last.ok %}fehlgeschlagen{% else %}{{ last.changed }} gesendet{% if last.removed %}, {{ last.removed }} entfernt{% endif %}{% if last.error %} · mit Fehlern{% endif %}{% endif %}{% endset %}
+  {{ ui.kpi('Zuletzt übertragen', (last.time | dt) if last else 'noch nie', 'clock',
+            ('error' if not last.ok else ('warning' if last.error else 'success')) if last else 'neutral',
+            last_desc, title=last.error if last and last.error else none) }}
+  {{ ui.kpi('Benachrichtigungen', ui.count(chosen | length, 'Dienst', 'Dienste') if chosen else 'aus', 'bell',
+            'primary' if chosen else 'neutral',
+            (last.events ~ ' Ereignis(se), ' ~ last.sent ~ ' gesendet beim letzten Mal') if last else '—') }}
+{% endcall %}
+{% if last and last.error %}{% call ui.alert('error' if not last.ok else 'warning', 'Letzte Übertragung') %}{{ last.error }}{% endcall %}{% endif %}
+
+<form method="post" action="{{ u('/homeassistant/settings') }}" class="grid gap-4 xl:grid-cols-2">
+  <div class="panel">
+    <div class="panel-header">Verbindung</div>
+    <div class="panel-body">
+      <div class="field">
+        <label class="field-label" for="ha_url">Adresse von Home Assistant</label>
+        <input type="url" class="input w-full font-mono" id="ha_url" name="ha_url" value="{{ values.ha_url }}" placeholder="http://homeassistant.local:8123">
+      </div>
+      <div class="field">
+        <label class="field-label" for="ha_token">{{ 'Neues Token (leer = unverändert)' if has_token else 'Langzeit-Zugriffstoken' }}</label>
+        <input type="password" class="input w-full font-mono" id="ha_token" name="ha_token" autocomplete="new-password" placeholder="{{ '••••••••' if has_token else '' }}">
+        <p class="hint">In Home Assistant: unten links auf den eigenen Namen → Reiter <b>Sicherheit</b> → „Langlebige Zugriffstoken“ → „Token erstellen“.
+          Das Token wird verschlüsselt gespeichert und nie wieder angezeigt. Der Benutzer braucht Administratorrechte, damit Sensoren angelegt werden können.</p>
+      </div>
+      <div class="field">
+        <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="ha_verify_tls" {{ 'checked' if values.ha_verify_tls == '1' }}><span>TLS-Zertifikat prüfen</span></label>
+        <p class="hint">Ausschalten bei https mit selbstsigniertem Zertifikat.</p>
+      </div>
+      <div class="field mb-0">
+        <label class="field-label" for="ha_hub_url">Adresse des Homelab Hub (optional)</label>
+        <input type="url" class="input w-full font-mono" id="ha_hub_url" name="ha_hub_url" value="{{ values.ha_hub_url }}" placeholder="https://hub.home.example">
+        <p class="hint">So, wie du den Hub im Browser öffnest. Dann führen Benachrichtigungen beim Antippen zur passenden Seite, und die Sensoren tragen den Link als Attribut <code>hub</code>.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel xl:col-span-2" id="mqtt">
+    <div class="panel-header">Sensoren übertragen über</div>
+    <div class="panel-body">
+      <div class="grid gap-x-8 gap-y-3 md:grid-cols-2">
+        <label class="flex cursor-pointer items-start gap-3">
+          <input type="radio" class="radio radio-sm mt-1" name="ha_transport" value="rest" {{ 'checked' if values.ha_transport != 'mqtt' }}>
+          <span><span class="font-medium">REST (ohne Zusatz)</span>
+            <span class="hint mt-0.5 block">Braucht nur Adresse und Token. Die Sensoren lassen sich in Home Assistant aber nicht umbenennen und fehlen nach dessen Neustart kurz.</span></span>
+        </label>
+        <label class="flex cursor-pointer items-start gap-3">
+          <input type="radio" class="radio radio-sm mt-1" name="ha_transport" value="mqtt" {{ 'checked' if values.ha_transport == 'mqtt' }}>
+          <span><span class="font-medium">MQTT (als Gerät „Homelab Hub“)</span>
+            <span class="hint mt-0.5 block">Braucht einen MQTT-Broker und in Home Assistant die MQTT-Integration. Die Sensoren hängen dann an einem Gerät, lassen sich umbenennen und überstehen Neustarts. Benachrichtigungen laufen weiter über REST.</span></span>
+        </label>
+      </div>
+      <div class="mt-4 grid gap-x-6 md:grid-cols-4">
+        <div class="field md:col-span-2">
+          <label class="field-label" for="mqtt_host">MQTT-Broker</label>
+          <input type="text" class="input w-full font-mono" id="mqtt_host" name="mqtt_host" value="{{ values.mqtt_host }}" placeholder="10.1.2.6">
+        </div>
+        <div class="field">
+          <label class="field-label" for="mqtt_port">Port</label>
+          <input type="number" min="1" max="65535" class="input w-full" id="mqtt_port" name="mqtt_port" value="{{ values.mqtt_port }}">
+        </div>
+        <div class="field">
+          <label class="field-label" for="mqtt_discovery">Discovery-Präfix</label>
+          <input type="text" class="input w-full font-mono" id="mqtt_discovery" name="mqtt_discovery" value="{{ values.mqtt_discovery }}">
+        </div>
+        <div class="field md:col-span-2">
+          <label class="field-label" for="mqtt_username">Benutzer (optional)</label>
+          <input type="text" class="input w-full font-mono" id="mqtt_username" name="mqtt_username" value="{{ values.mqtt_username }}" autocomplete="off">
+        </div>
+        <div class="field md:col-span-2">
+          <label class="field-label" for="mqtt_password">{{ 'Neues Passwort (leer = unverändert)' if values.mqtt_password else 'Passwort (optional)' }}</label>
+          <input type="password" class="input w-full font-mono" id="mqtt_password" name="mqtt_password" autocomplete="new-password" placeholder="{{ '••••••••' if values.mqtt_password else '' }}">
+        </div>
+      </div>
+      <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="mqtt_tls" {{ 'checked' if values.mqtt_tls == '1' }}><span>Verschlüsselt verbinden (TLS, meist Port 8883)</span></label>
+      <p class="hint">Der Discovery-Präfix ist in Home Assistant in aller Regel <code>homeassistant</code>. Beim Wechsel des Wegs räumt der Hub die Sensoren des alten Wegs ab;
+        über MQTT heißen sie nach Gerät und Name (z.B. <code>sensor.homelab_hub_status</code>).</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">Sensoren</div>
+    <div class="panel-body">
+      <div class="field">
+        <label class="toggle-row font-medium"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="ha_enabled" {{ 'checked' if values.ha_enabled == '1' }}><span>Regelmäßig übertragen</span></label>
+        <p class="hint">Überträgt die Sensoren im Abstand unten und prüft dabei, was sich geändert hat — das löst auch die Benachrichtigungen aus.</p>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="ha_push_minutes">Abstand in Minuten</label>
+          <input type="number" min="1" class="input w-full" id="ha_push_minutes" name="ha_push_minutes" value="{{ values.ha_push_minutes }}">
+        </div>
+        <div class="field">
+          <label class="field-label" for="ha_prefix">Präfix der Entitäten</label>
+          <input type="text" class="input w-full font-mono" id="ha_prefix" name="ha_prefix" value="{{ values.ha_prefix }}">
+        </div>
+      </div>
+      <p class="hint -mt-2 mb-4">Immer dabei: Gesamtstatus, Kennzahlen, Handlungsbedarf, Offline, Updates, Backup (Status, letzte Sicherung, Speicher), letzter Abgleich und je Bereich ein Sensor.</p>
+      <div class="field">
+        <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="ha_push_machines" {{ 'checked' if values.ha_push_machines == '1' }}><span>Je Maschine ein Sensor</span></label>
+        <p class="hint">Zustand, Adresse, Erreichbarkeit, Updates, Backup, Dienste — <code>sensor.{{ prefix }}_maschine_…</code></p>
+      </div>
+      <div class="field mb-0">
+        <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="ha_push_services" {{ 'checked' if values.ha_push_services == '1' }}><span>Je Dienst ein Sensor</span></label>
+        <p class="hint">Zustand, Adresse, Port, Maschine, Erreichbarkeit, Update — <code>sensor.{{ prefix }}_dienst_…</code></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel xl:col-span-2">
+    <div class="panel-header">Benachrichtigungen</div>
+    <div class="panel-body grid gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div>
+        <div class="field-label mb-2">Wohin</div>
+        <div class="space-y-1.5">
+          {% for s in services %}
+          <label class="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" class="checkbox checkbox-sm" name="notify_service" value="{{ s }}" {{ 'checked' if s in chosen }}>
+            {% if s == persistent %}<span>Glocke in Home Assistant <span class="text-base-content/50">(dauerhafte Benachrichtigung)</span></span>
+            {% else %}<span class="font-mono text-xs">notify.{{ s }}</span>{% endif %}
+          </label>
+          {% endfor %}
+        </div>
+        {% if not info %}<p class="hint mt-2">Die Benachrichtigungsdienste (Handy-App, Gruppen …) erscheinen hier, sobald die Verbindung steht.</p>{% endif %}
+        <div class="field mt-4 mb-0">
+          <label class="field-label" for="notify_extra">Weitere Dienste</label>
+          <input type="text" class="input w-full font-mono" id="notify_extra" name="notify_extra" placeholder="mobile_app_pixel, familie">
+          <p class="hint">Durch Komma getrennt, ohne <code>notify.</code> — falls einer oben fehlt.</p>
+        </div>
+      </div>
+      <div>
+        <div class="field-label mb-2">Was</div>
+        <div class="space-y-1.5">
+          {% for key, label in kinds.items() %}
+          <label class="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" class="checkbox checkbox-sm" name="kind" value="{{ key }}" {{ 'checked' if key in chosen_kinds }}>
+            <span>{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="field mt-4 mb-0">
+          <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="ha_fire_events" {{ 'checked' if values.ha_fire_events == '1' }}><span>Zusätzlich als Ereignis <code>{{ event_type }}</code> senden</span></label>
+          <p class="hint">Für eigene Automationen in Home Assistant (Lampe rot, Durchsage …) — unabhängig von der Auswahl oben, mit allen Arten. Beispiel weiter unten.</p>
+        </div>
+      </div>
+      <p class="hint lg:col-span-2">Gemeldet wird, was sich seit der letzten Übertragung geändert hat; die erste Übertragung merkt sich nur den Stand.
+        Kommen mehr als drei gleichartige Meldungen auf einmal, gibt es eine Sammelmeldung. Ist Uptime Kuma selbst nicht abrufbar, wird nichts als „wieder erreichbar“ gemeldet.</p>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2 xl:col-span-2">
+    <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+    {% if configured and chosen %}
+    <button type="submit" formaction="{{ u('/homeassistant/test') }}" formnovalidate class="btn">{{ icon('send') }}Testnachricht senden</button>
+    <span class="text-xs text-base-content/50">Die Testnachricht geht an die gespeicherte Auswahl.</span>
+    {% endif %}
+  </div>
+</form>
+
+<div class="panel mt-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+    <div class="text-sm font-semibold">Sensoren <span class="badge badge-ghost badge-sm ml-1">{{ preview | length }}</span>
+      <span class="ml-2 font-normal text-base-content/50">Vorschau aus dem aktuellen Stand — so kommen sie in Home Assistant an</span></div>
+    {{ ui.filter('#ha-entities') }}
+  </div>
+  <div class="max-h-[32rem] overflow-auto">
+    <table class="data-table sortable" id="ha-entities">
+      <thead><tr><th>Entität</th><th>Name</th><th>Zustand</th><th data-no-sort>Attribute</th></tr></thead>
+      <tbody>
+      {% for e in preview %}
+        <tr>
+          <td class="font-mono text-xs">{{ e.entity_id }}</td>
+          <td>{{ e.attributes.friendly_name }}</td>
+          <td class="font-medium whitespace-nowrap">{{ e.state }}{% if e.attributes.unit_of_measurement %} {{ e.attributes.unit_of_measurement }}{% endif %}</td>
+          <td class="text-xs text-base-content/60">{{ e.attributes.keys() | reject('in', ['friendly_name', 'icon', 'state_class', 'device_class', 'unit_of_measurement']) | join(', ') }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty-row">Noch keine Einträge im Hub.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mt-6 grid gap-4 xl:grid-cols-2">
+  <div class="panel">
+    <div class="panel-header">Beispiel: Karte fürs Dashboard</div>
+    <div class="p-4 text-sm text-base-content/70">
+      <p class="mb-2">Eine Markdown-Karte mit Gesamtstatus und der Liste dessen, was gerade ansteht (Dashboard bearbeiten → Karte hinzufügen → „Manuell“):</p>
+      {{ ui.copy(examples.card) }}
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header">Beispiel: eigene Automation auf das Ereignis</div>
+    <div class="p-4 text-sm text-base-content/70">
+      <p class="mb-2">Jede Änderung kommt als Ereignis <code>{{ event_type }}</code> mit <code>type</code> (problem / recovered / test), <code>kind</code>
+        (offline, backup, updates, sync, ansible), <code>name</code>, <code>reason</code>, <code>title</code> und <code>url</code>.
+        Als YAML in eine neue Automation einfügen und die Aktion anpassen:</p>
+      {{ ui.copy(examples.automation) }}
+    </div>
+  </div>
+</div>
+
+<p class="mt-4 max-w-4xl text-xs leading-relaxed text-base-content/50">
+  Die Sensoren entstehen über die REST-Schnittstelle von Home Assistant. Sie lassen sich dort deshalb nicht umbenennen und sind nach einem Neustart
+  von Home Assistant kurz weg — bis zur nächsten Übertragung, die das erkennt und alles neu sendet. Sensoren zu gelöschten Maschinen oder Diensten räumt der Hub wieder ab.
+</p>
+{% endblock %}

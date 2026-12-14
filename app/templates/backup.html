@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% import "_backup.html" as bk %}
+{% block title %}Backup — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Backup', 'Laufen die Sicherungen? Backup-Jobs, Proxmox Backup Server und Sicherungen je Gast — aus den Proxmox-Quellen.') %}
+  {% if collected_at %}<span class="text-xs text-base-content/50">Stand {{ collected_at | dt }}</span>{% endif %}
+  {% if has_sources %}{{ bk.refresh_button('/backup') }}{% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% if not has_sources %}
+{% call ui.alert('info', 'Keine Proxmox-Quelle') %}
+  Die Backup-Überwachung liest Jobs und Sicherungen über die Proxmox-API. Lege unter
+  <a href="{{ u('/sources/proxmox') }}" class="link">Integrationen → Proxmox</a> eine Quelle an (API-Token mit Rolle <code>PVEAuditor</code>, für die Liste der Sicherungen zusätzlich <code>Datastore.AllocateSpace</code> und <code>VM.Backup</code>).
+{% endcall %}
+{% elif not has_data %}
+{% call ui.alert('info', 'Noch kein Stand') %}
+  Der erste Abruf läuft kurz nach dem Start automatisch — oder jetzt mit „Jetzt aktualisieren“.
+{% endcall %}
+{% endif %}
+{% for e in errors %}{% call ui.alert('warning') %}{{ e }}{% endcall %}{% endfor %}
+{% for h in hints %}
+{% call ui.alert('warning', h.title) %}
+  {% for t in h.texts %}<p>{{ t }}</p>{% endfor %}
+  <p class="mt-2 mb-1.5">Abhilfe — auf dem Proxmox-Host als root ausführen, danach hier „Jetzt aktualisieren“:</p>
+  <div class="space-y-2">{% for c in h.commands %}{{ ui.copy(c.command, c.label, c.note) }}{% endfor %}</div>
+{% endcall %}
+{% endfor %}
+
+{% if has_data %}
+{# --- Gesamtstatus und Kennzahlen --- #}
+<div class="tone-card mb-3 flex flex-wrap items-center gap-x-6 gap-y-3 p-5" data-tone="{{ bk.state_variant[overall] }}">
+  <div class="flex min-w-0 items-center gap-4">
+    <span class="grid size-14 shrink-0 place-items-center rounded-2xl {{ bk.state_soft[overall] }}">{{ icon(bk.state_icon[overall], 'size-7') }}</span>
+    <div class="min-w-0">
+      <div class="text-xs uppercase tracking-wide text-base-content/50">Gesamtstatus</div>
+      <div class="text-xl font-semibold">{{ {'ok': 'Alles gesichert', 'warn': 'Mit Warnungen', 'error': 'Backups fehlen', 'none': 'Nichts überwacht'}[overall] }}</div>
+      <div class="text-sm text-base-content/60">{{ counts.ok }} von {{ kpi.guests }} Gästen aktuell gesichert</div>
+    </div>
+  </div>
+  <div class="min-w-52 flex-1">
+    <div class="flex h-2 w-full overflow-hidden rounded-full bg-base-200" title="{{ counts.ok }} ok · {{ counts.warn }} Warnung · {{ counts.error }} Fehler · {{ counts.none }} ohne Backup">
+      {% if kpi.guests %}
+      <div class="bg-success" style="width: {{ 100 * counts.ok / kpi.guests }}%"></div>
+      <div class="bg-warning" style="width: {{ 100 * counts.warn / kpi.guests }}%"></div>
+      <div class="bg-error" style="width: {{ 100 * counts.error / kpi.guests }}%"></div>
+      {% endif %}
+    </div>
+    <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/60">
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-success"></span>{{ counts.ok }} gesichert</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-warning"></span>{{ counts.warn }} Warnung{{ 'en' if counts.warn != 1 }}</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-error"></span>{{ counts.error }} Fehler</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-base-300"></span>{{ counts.none }} ohne Backup</span>
+    </div>
+  </div>
+</div>
+<div class="mb-6">
+  <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+    {{ ui.kpi('Fehler', counts.error, 'circle-alert', 'error' if counts.error else 'neutral', 'zu alt, fehlgeschlagen oder nie gesichert') }}
+    {{ ui.kpi('Warnungen', counts.warn, 'triangle-alert', 'warning' if counts.warn else 'neutral', 'Verifizierung, kein aktiver Job') }}
+    {{ ui.kpi('Ohne Backup-Job', kpi.uncovered, 'unlink', 'warning' if kpi.uncovered else 'neutral', 'Gäste ohne aktiven Job') }}
+    {{ ui.kpi('Letzte Sicherung', bk.age((now - kpi.last_backup) / 3600) if kpi.last_backup else '—', 'clock', 'success' if kpi.last_backup else 'neutral', (kpi.last_backup | unix) if kpi.last_backup else 'noch keine') }}
+    {{ ui.kpi('Backup-Jobs', kpi.jobs, 'layers', 'primary' if kpi.jobs else 'neutral', (kpi.jobs_disabled ~ ' deaktiviert') if kpi.jobs_disabled else 'alle aktiv') }}
+    {{ ui.kpi('Sicherungen', kpi.backups, 'archive', 'primary' if kpi.backups else 'neutral', kpi.size | bytes) }}
+    {{ ui.kpi('Tasks (24 Std)', kpi.tasks_24h, 'activity', 'error' if kpi.tasks_24h_failed else 'neutral', (kpi.tasks_24h_failed ~ ' nicht OK') if kpi.tasks_24h_failed else 'alle OK') }}
+    {{ ui.kpi('Älteste letzte Sicherung', bk.age(kpi.oldest_hours) if kpi.oldest_hours is not none else '—', 'history', 'neutral', 'unter den Gästen mit Job') }}
+  </div>
+</div>
+
+{# --- Handlungsbedarf --- #}
+{% set problems = guests | selectattr('state', 'in', ['error', 'warn']) | list %}
+{% if problems %}
+<div class="panel mb-6 border-error/30">
+  <div class="panel-header">Handlungsbedarf <span class="badge badge-ghost badge-sm ml-1">{{ problems | length }}</span></div>
+  <ul class="divide-y divide-base-300">
+    {% for g in problems %}
+    <li class="flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-5">
+      {{ bk.state_badge(g.state) }}
+      <span class="font-mono text-xs text-base-content/50">{{ g.vmid }}</span>
+      {{ bk.guest_name(g) }}
+      <span class="text-sm text-base-content/70">{{ g.reason }}</span>
+      <span class="ml-auto text-xs text-base-content/50">{% if g.last %}letzte {{ bk.age(g.age_hours) }}{% else %}nie gesichert{% endif %} · {{ g.node or '—' }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{# --- Speicher (PBS-Datastores u. a.) --- #}
+<h2 class="mb-3 text-sm font-semibold text-base-content/70">Backup-Speicher</h2>
+<div class="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+  {% for st in storages %}
+  <div class="tone-card flex flex-col gap-3 p-4" data-tone="{{ 'error' if st.error else ('warning' if st.hidden or st.active is false else ('primary' if st.type == 'pbs' else '')) }}">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ 'bg-primary/10 text-primary' if st.type == 'pbs' else 'bg-base-200 text-base-content/60' }}">{{ icon('hard-drive', 'size-4') }}</span>
+        <div class="min-w-0">
+          <div class="truncate font-semibold">{{ st.name }}</div>
+          <div class="truncate text-xs text-base-content/50">
+            {% if st.type == 'pbs' %}Proxmox Backup Server · {{ st.server }} · {{ st.datastore }}{% if st.namespace %}/{{ st.namespace }}{% endif %}
+            {% else %}{{ st.type }}{% if st.node %} auf {{ st.node }}{% endif %}{% endif %}
+          </div>
+        </div>
+      </div>
+      {% if st.error %}{{ ui.dot_badge('Fehler', 'error') }}{% elif st.hidden %}{{ ui.dot_badge('keine Rechte?', 'warning') }}{% elif st.active is false %}{{ ui.dot_badge('inaktiv', 'warning') }}{% else %}{{ ui.dot_badge('aktiv', 'success') }}{% endif %}
+    </div>
+    {% if st.error %}<div class="text-xs text-error">{{ st.error }}</div>{% endif %}
+    {% if st.hidden %}<div class="text-xs text-warning">Keine Sicherung sichtbar — dem API-Token fehlen vermutlich <code>Datastore.AllocateSpace</code> und <code>VM.Backup</code>.</div>{% endif %}
+    {% if st.total %}
+    <div>
+      {{ bk.usage_bar(st.used, st.total) }}
+      <div class="mt-1 flex justify-between text-xs text-base-content/60"><span>{{ st.used | bytes }} von {{ st.total | bytes }}</span><span>{{ st.avail | bytes }} frei</span></div>
+    </div>
+    {% endif %}
+    <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/60">
+      <span><span class="font-semibold text-base-content tabular-nums">{{ st.count }}</span> Sicherungen</span>
+      <span>{{ st.size | bytes }}</span>
+      {% if st.newest %}<span>neueste {{ st.newest | unix }}</span>{% endif %}
+      {% if st.oldest %}<span>älteste {{ st.oldest | unix }}</span>{% endif %}
+      <span class="text-base-content/40">{{ st.source.label }}</span>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-sm text-base-content/60">Kein Speicher mit Inhalt „Backup“ gefunden.</div>
+  {% endfor %}
+</div>
+
+{# --- Jobs --- #}
+<div class="mb-6">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">Backup-Jobs <span class="badge badge-ghost badge-sm">{{ jobs | length }}</span></h2>
+  {% call ui.tiles(wide=true) %}
+    {% for j in jobs %}
+    {% set state %}{% if not j.enabled %}{{ ui.dot_badge('deaktiviert', 'neutral') }}{% else %}{{ bk.state_badge(j.state) }}{% endif %}{% endset %}
+    {% set schedule %}<span class="font-mono text-xs">{{ j.schedule or '—' }}</span>{% if j.interval_text %}<div class="text-xs font-normal text-base-content/50">{{ j.interval_text }}</div>{% endif %}{% endset %}
+    {% set guests %}{{ j.members | length }}
+      {% if j.counts.error %}<span class="badge badge-error badge-soft badge-xs ml-1">{{ j.counts.error }} Fehler</span>{% endif %}
+      {% if j.counts.warn %}<span class="badge badge-warning badge-soft badge-xs ml-1">{{ j.counts.warn }} Warnung{{ 'en' if j.counts.warn != 1 }}</span>{% endif %}{% endset %}
+    {% set selection %}<span class="font-normal">{{ bk.selection(j) }}</span>{% endset %}
+    {% set retention %}{% if j.retention %}<span class="font-mono text-xs font-normal">{{ j.retention | replace(',', ', ') }}</span>{% endif %}{% endset %}
+    {% call ui.tile(j.comment or j.id, ic='archive',
+                    tone=bk.state_variant.get(j.state if j.enabled else '', 'neutral'),
+                    sub=j.id ~ ' · ' ~ j.mode ~ ((' · ' ~ j.source.label) if j.source else ''), enabled=j.enabled, state=state,
+                    facts=[('Zeitplan', schedule), ('Nächster Lauf', (j.next_run | unix) if j.next_run else none),
+                           ('Letzte Sicherung', (j.last | unix) if j.last else '—'), ('Ziel', j.storage),
+                           ('Gäste', guests), ('Auswahl', selection), ('Aufbewahrung', retention)]) %}{% endcall %}
+    {% endfor %}
+  {% endcall %}
+  {% if not jobs %}
+  {% call ui.tile_empty('Keine Backup-Jobs angelegt (Proxmox → Rechenzentrum → Backup).', 'archive') %}{% endcall %}
+  {% endif %}
+</div>
+
+{# --- Gäste --- #}
+<div class="panel mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+    <div class="font-semibold">Gäste <span class="badge badge-ghost badge-sm ml-1">{{ guests | length }}</span></div>
+    {{ ui.filter('#backup-guests') }}
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="backup-guests">
+      <thead><tr><th>VM-ID</th><th>Name</th><th>Node</th><th>Jobs</th><th>Letzte Sicherung</th><th data-no-sort>14 Tage</th><th>Anzahl</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for g in guests %}
+        <tr class="{{ 'opacity-60' if g.template or g.orphan }}">
+          <td class="font-mono text-sm tabular-nums" data-sort-value="{{ '%09d' | format(g.vmid) }}">{{ g.vmid }}</td>
+          <td>{{ bk.guest_name(g) }}
+            <span class="badge badge-ghost badge-xs ml-1">{{ {'lxc': 'LXC', 'qemu': 'VM'}.get(g.type, '?') }}</span>
+            {% if g.template %}<span class="badge badge-ghost badge-xs">Vorlage</span>{% endif %}
+            {% if g.orphan %}<span class="badge badge-ghost badge-xs">gelöscht</span>{% endif %}
+            {% if g.status == 'stopped' %}<span class="badge badge-ghost badge-xs">gestoppt</span>{% endif %}</td>
+          <td class="text-sm">{{ g.node or '—' }}</td>
+          <td class="font-mono text-xs">{{ g.jobs | map(attribute='id') | join(', ') if g.jobs else '—' }}</td>
+          <td class="text-sm" data-sort-value="{{ g.last.ctime if g.last else 0 }}">
+            {% if g.last %}<div class="tabular-nums">{{ g.last.ctime | unix }}</div>
+            <div class="text-xs text-base-content/50">{{ bk.age(g.age_hours) }} · {{ g.last.size | bytes }} · {{ g.last.storage }}{% if g.last.verification == 'ok' %} · verifiziert{% elif g.last.verification == 'failed' %} · <span class="text-error">Verifizierung fehlgeschlagen</span>{% endif %}</div>
+            {% else %}<span class="text-base-content/40">nie</span>{% endif %}</td>
+          <td>{{ bk.days_strip(g.days, g.state) }}</td>
+          <td class="text-sm tabular-nums">{{ g.backup_count or 0 }}</td>
+          <td data-sort-value="{{ {'error': 3, 'warn': 2, 'ok': 1, 'none': 0}[g.state] }}">{{ bk.state_badge(g.state, g.reason) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="empty-row">Keine Gäste.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# --- Tasks --- #}
+<div class="panel mb-6">
+  <div class="panel-header">Letzte Backup-Tasks</div>
+  {{ bk.tasks_table(tasks) }}
+</div>
+{% endif %}
+
+{% if has_sources %}
+<div class="grid gap-4 lg:grid-cols-2">
+  <form method="post" action="{{ u('/backup/settings') }}" class="panel">
+    <div class="panel-header">Einstellungen</div>
+    <div class="form-grid p-4">
+      <label class="field mb-0"><span class="field-label">Abruf alle … Minuten (0 = aus)</span>
+        <input type="number" min="0" class="input w-full" name="backup_refresh_minutes" value="{{ values.backup_refresh_minutes }}"></label>
+      <label class="field mb-0"><span class="field-label">Karenz in Stunden</span>
+        <input type="number" min="0" class="input w-full" name="backup_grace_hours" value="{{ values.backup_grace_hours }}"></label>
+    </div>
+    <div class="px-4 pb-4"><button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button></div>
+  </form>
+  <div class="panel">
+    <div class="panel-header">So wird bewertet</div>
+    <div class="p-4 text-sm leading-relaxed text-base-content/70">
+      <p class="mb-2">Ein Gast ist <b>gesichert</b>, wenn seine letzte Sicherung jünger ist als der Abstand seines Backup-Jobs
+        (aus dem Zeitplan, z.B. „daily“ = 24 Std, „sat 02:00“ = 7 Tage) plus Karenz.</p>
+      <p class="mb-2"><b>Fehler</b>: von einem Job erfasst, aber zu alt, nie gesichert oder die letzte Sicherung ist laut Task-Log fehlgeschlagen.
+        <b>Warnung</b>: Verifizierung fehlgeschlagen oder kein aktiver Job mehr.</p>
+      <p>Fehlen Sicherungen ganz, liegt es meist an den Rechten des API-Tokens — siehe „Rechte für das API-Token“ darunter.</p>
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-4" id="rechte">
+  <div class="panel-header">Rechte für das API-Token</div>
+  <div class="p-4 text-sm leading-relaxed text-base-content/70">
+    <p class="mb-3 max-w-4xl">Jobs, Speicher und Tasks sieht schon die Rolle <code>PVEAuditor</code> auf <code>/</code>. Die Sicherungen selbst listet Proxmox aber nur mit
+      <code>Datastore.AllocateSpace</code> (auf dem Speicher) <b>und</b> <code>VM.Backup</code> (auf den Gästen) — fehlt das, kommt still eine leere Liste.
+      Die Befehle unten geben beides; auf dem Proxmox-Host als root ausführen (in einem Cluster genügt ein Node).
+      <code>VM.Backup</code> erlaubt dem Token auch, selbst Sicherungen zu starten — mit weniger zeigt Proxmox die Liste nicht.</p>
+    <div class="grid gap-5 {{ 'xl:grid-cols-2' if grants | length > 1 }}">
+      {% for g in grants %}
+      <div class="min-w-0">
+        <div class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-base-content">
+          <span class="font-semibold">{{ g.source.label }}</span>
+          <a href="{{ u('/sources/' ~ g.source.id) }}" class="font-mono text-xs text-base-content/60 hover:text-primary" title="Token-ID aus dem Feld „Benutzername“ der Quelle">{{ g.source.username or 'kein Token eingetragen' }}</a>
+        </div>
+        <div class="space-y-2">{% for c in g.commands %}{{ ui.copy(c.command, c.label, c.note) }}{% endfor %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

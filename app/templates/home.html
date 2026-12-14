@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Übersicht — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Übersicht', 'Dein Heimnetz als Karte: Bereich → Maschine → Dienst. Anklicken, um hineinzugehen.') %}
+  <a href="{{ u('/list') }}" class="btn btn-sm">{{ icon('list') }}Liste</a>
+  <a href="{{ u('/entries/new?type=host') }}" class="btn btn-sm">{{ icon('plus') }}Maschine</a>
+  <a href="{{ u('/entries/new?type=service') }}" class="btn btn-sm">{{ icon('plus') }}Dienst</a>
+{% endcall %}
+
+{{ ui.flash(msg, error) }}
+{% for e in kuma_errors %}{% call ui.alert('warning', 'Uptime-Kuma-Status nicht abrufbar') %}{{ e }}{% endcall %}{% endfor %}
+{% for e in updates.errors %}{% call ui.alert('warning', 'Update-Stand nicht abrufbar') %}{{ e }} — angezeigt wird der letzte bekannte Stand.{% endcall %}{% endfor %}
+
+{# Kennzahlen — jede Kachel führt zur passenden Seite #}
+{% set tiles = [
+  ('/list?type=host', 'Maschinen', stats.machines, 'server', 'primary', 'in ' ~ stats.groups ~ ' Bereich' ~ ('en' if stats.groups != 1 else '')),
+  ('/list?type=service', 'Dienste', stats.services, 'globe', 'success', 'hinter dem Proxy'),
+] %}
+{% if kuma_enabled %}
+  {% set tiles = tiles + [('/uptimekuma', 'Erreichbar', stats.online ~ ' / ' ~ stats.monitored, 'heart-pulse',
+                           'error' if stats.offline else 'success',
+                           (stats.offline ~ ' offline') if stats.offline else 'alles erreichbar')] %}
+{% endif %}
+{% set up_parts = ([stats.update_packages ~ ' Paket' ~ ('e' if stats.update_packages != 1 else '')] if stats.update_packages else [])
+                + ([stats.update_containers ~ ' Container'] if stats.update_containers else []) %}
+{% set tiles = tiles + [('/list', 'Updates', stats.updates, 'package-check', 'warning' if stats.updates else 'neutral',
+                         (up_parts | join(' · ')) if up_parts else ('wird geladen' if updates.configured and not updates.loaded else
+                          ('alles aktuell' if updates.configured else 'nicht eingerichtet')))] %}
+{% if stats.backup %}
+  {% set bc = stats.backup.counts %}
+  {% set tiles = tiles + [('/backup', 'Backup', bc.ok ~ ' / ' ~ (bc.ok + bc.warn + bc.error), 'archive',
+                           {'error': 'error', 'warn': 'warning', 'ok': 'success'}.get(stats.backup.overall, 'neutral'),
+                           (bc.error ~ ' Fehler') if bc.error else ((bc.warn ~ ' Warnung' ~ ('en' if bc.warn != 1 else '')) if bc.warn else 'alle gesichert'))] %}
+{% endif %}
+{% call ui.kpis(cls='mb-4') %}
+  {% for href, label, value, ic, tone, desc in tiles %}{{ ui.kpi(label, value, ic, tone, desc, href) }}{% endfor %}
+{% endcall %}
+
+<div class="h3d" id="h3d" data-prefix="{{ u('') }}">
+  <div class="h3d-stage" id="h3d-stage" tabindex="0" aria-label="3D-Karte des Heimnetzes. Die Seitenleiste daneben enthält dieselben Inhalte als Liste.">
+    <div class="h3d-cam"><div class="h3d-world" id="h3d-world"></div></div>
+
+    <div class="h3d-overlay h3d-search">
+      <label class="input input-sm w-56 max-w-full bg-base-100/80 backdrop-blur">
+        {{ icon('search', 'size-3.5 opacity-60') }}
+        <input type="search" id="h3d-search" placeholder="Maschine, Dienst, Adresse …" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+    <div class="h3d-overlay h3d-tools">
+      <button type="button" class="btn btn-square btn-sm" data-act="zoom-in" title="Näher heran">{{ icon('zoom-in') }}</button>
+      <button type="button" class="btn btn-square btn-sm" data-act="zoom-out" title="Weiter weg">{{ icon('zoom-out') }}</button>
+      <button type="button" class="btn btn-square btn-sm" data-act="reset" title="Ansicht zurücksetzen">{{ icon('rotate-ccw') }}</button>
+      <button type="button" class="btn btn-square btn-sm" data-act="attn" title="Nur Auffälliges hervorheben (Fehler und Warnungen)" aria-pressed="false">{{ icon('triangle-alert') }}</button>
+      <button type="button" class="btn btn-square btn-sm" data-act="labels" title="Namen ein-/ausblenden" aria-pressed="true">{{ icon('tag') }}</button>
+      {% if found.configured %}<button type="button" class="btn btn-square btn-sm" data-act="ghosts" title="Nicht Erfasstes aus Proxmox, UniFi und Dockhand ein-/ausblenden" aria-pressed="true">{{ icon('scan-search') }}</button>{% endif %}
+      <button type="button" class="btn btn-square btn-sm" data-act="full" title="Vollbild">{{ icon('maximize') }}</button>
+    </div>
+    <div class="h3d-overlay h3d-legend">
+      <span><i data-s="ok"></i>in Ordnung</span>
+      <span><i data-s="warn"></i>Warnung</span>
+      <span><i data-s="error"></i>Fehler</span>
+      <span><i data-s="none"></i>nicht überwacht</span>
+      <span><i data-s="off"></i>deaktiviert</span>
+      {% if found.total %}<span class="h3d-legend-ghost"><i data-s="ghost"></i>nicht erfasst</span>{% endif %}
+    </div>
+    <div class="h3d-overlay h3d-hint">Ziehen: drehen · Umschalt + Ziehen: verschieben · Mausrad: Zoom</div>
+    <div class="h3d-tip" id="h3d-tip" hidden></div>
+  </div>
+
+  <aside class="h3d-panel panel" id="h3d-panel" aria-live="polite"></aside>
+</div>
+
+<div class="mt-3 space-y-1.5">
+  {% if last_run %}
+  <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/60">
+    {{ icon('activity', 'size-3.5') }}
+    Letzter Abgleich: <a href="{{ u('/runs/' ~ last_run.id) }}" class="link link-hover">{{ last_run.started_at | dt }}</a>
+    {{ ui.run_status_badge(last_run.status) }}
+  </div>
+  {% endif %}
+  {% set update_next = '/' %}{% include "_update_status.html" %}
+  {% if found.configured %}
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/60">
+    {{ icon('scan-search', 'size-3.5') }}
+    <span>
+      Nicht erfasst:
+      {% if not found.loaded %}
+        Proxmox und UniFi werden gerade gelesen — die Karte lädt gleich neu
+      {% elif not found.total %}
+        nichts — alles, was Proxmox, UniFi und Dockhand kennen, steht im Hub
+      {% else %}
+        {% set parts = [] %}
+        {% if found.counts.proxmox %}{% set _ = parts.append(found.counts.proxmox ~ ' aus Proxmox') %}{% endif %}
+        {% if found.counts.unifi %}{% set _ = parts.append(found.counts.unifi ~ ' aus UniFi') %}{% endif %}
+        {% if found.counts.docker %}{% set _ = parts.append(found.counts.docker ~ ' Docker-Umgebung' ~ ('en' if found.counts.docker != 1 else '')) %}{% endif %}
+        {% if found.counts.container %}{% set _ = parts.append(found.counts.container ~ ' Container') %}{% endif %}
+        {{ parts | join(' · ') }} — in der Karte als durchsichtige Kästchen, anklicken zum Hinzufügen
+      {% endif %}
+      {% if found.age %}· Stand {{ found.age }}{% endif %}
+    </span>
+    <form method="post" action="{{ u('/discover/refresh') }}" data-progress="Proxmox, UniFi und Dockhand einlesen">
+      <button type="submit" class="btn btn-ghost btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Neu einlesen</button>
+    </form>
+  </div>
+  {% for e in found.errors %}<p class="text-xs text-warning">{{ e }} — angezeigt wird der letzte bekannte Stand.</p>{% endfor %}
+  {% endif %}
+</div>
+
+{# Icons für das Skript (aus _icons.html, damit nichts doppelt gepflegt wird) #}
+{% for name in ['server', 'globe', 'container', 'box', 'cloud', 'house', 'layers', 'external-link', 'chevron-right',
+                'pencil', 'play', 'plus', 'unlink', 'circle-alert', 'triangle-alert', 'circle-check', 'arrow-left', 'list', 'import',
+                'network', 'wifi', 'scan-search', 'smartphone', 'power'] %}
+<template id="h3d-ico-{{ name }}">{{ icon(name, 'size-4') }}</template>
+{% endfor %}
+<script type="application/json" id="h3d-data">{{ data | tojson }}</script>
+<script src="{{ asset('home3d.js') }}"></script>
+{% endblock %}

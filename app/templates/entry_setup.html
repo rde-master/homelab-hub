@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}{{ info.label }} — {{ entry.name }} — Homelab Hub{% endblock %}
+{% block content %}
+{% set back_tab = 'docker' if action in ('docker', 'hawser') else 'ansible' %}
+{% call ui.header('Hawser installieren & in Dockhand anlegen' if action == 'hawser' else info.label, sub=entry.name ~ ' · ' ~ (entry.target_address or '')) %}
+  <a href="{{ u('/entries/' ~ entry.id) }}#{{ back_tab }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Zur Maschine</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if playbook.error %}{% call ui.alert('error', 'Playbook nicht verfügbar') %}{{ playbook.error }}{% endcall %}{% endif %}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/setup/' ~ action) }}" class="panel panel-body">
+    {% if action == 'hawser' %}
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('container', 'size-4 text-base-content/60') }}Environment in Dockhand</h2>
+      {% if not connections %}
+      {% call ui.alert('warning') %}Noch keine Dockhand-Verbindung — unter <a href="{{ u('/dockhand') }}" class="link">Dockhand</a> zuerst eine anlegen.{% endcall %}
+      {% endif %}
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="connection_id">Dockhand-Verbindung</label>
+          <select class="select w-full" id="connection_id" name="connection_id" required>
+            {% for c in connections %}<option value="{{ c.id }}" {{ 'selected' if linked and linked.connection and linked.connection.id == c.id }}>{{ c.label }} ({{ c.url }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="name">Name des Environments</label>
+          <input type="text" class="input w-full" id="name" name="name" value="{{ default_name }}" required>
+          <p class="hint">Gibt es das Environment schon, wird es übernommen und das Token neu gesetzt.</p>
+        </div>
+      </div>
+      <div class="field">
+        <span class="field-label">Modus</span>
+        <div class="flex flex-col gap-2">
+          <label class="inline-flex cursor-pointer items-start gap-2">
+            <input type="radio" class="radio radio-sm mt-0.5" name="mode" value="standard" checked onchange="hawserMode()">
+            <span><span class="text-sm font-medium">Standard</span>
+              <span class="block text-xs text-base-content/60">Hawser lauscht auf einem Port, Dockhand verbindet sich zur Maschine. Dockhand muss die Maschine erreichen.</span></span>
+          </label>
+          <label class="inline-flex cursor-pointer items-start gap-2">
+            <input type="radio" class="radio radio-sm mt-0.5" name="mode" value="edge" onchange="hawserMode()">
+            <span><span class="text-sm font-medium">Edge</span>
+              <span class="block text-xs text-base-content/60">Hawser verbindet sich selbst per WebSocket zu Dockhand (<span class="font-mono" id="edge-url"></span>). Gut hinter NAT oder Firewall.</span></span>
+          </label>
+        </div>
+      </div>
+      <div class="form-grid" id="standard-fields">
+        <div class="field">
+          <label class="field-label" for="host">Adresse, unter der Dockhand die Maschine erreicht</label>
+          <input type="text" class="input w-full font-mono" id="host" name="host" value="{{ entry.target_address or entry.name }}">
+        </div>
+        <div class="field">
+          <label class="field-label" for="port">Port</label>
+          <input type="number" min="1" max="65535" class="input w-full" id="port" name="port" value="{{ hawser_port }}">
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if action == 'sshkey' %}
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('key-round', 'size-4 text-base-content/60') }}Schlüssel</h2>
+      {% if not key_credentials %}
+      {% call ui.alert('warning') %}Noch keine Zugangsdaten der Art „SSH-Schlüssel“ — unter <a href="{{ u('/ansible/credentials/new') }}" class="link">Ansible → Zugangsdaten</a> eine anlegen (Schlüssel erzeugen).{% endcall %}
+      {% endif %}
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="key_credential_id">Diesen Schlüssel hinterlegen</label>
+          <select class="select w-full" id="key_credential_id" name="key_credential_id" required>
+            {% for k in key_credentials %}<option value="{{ k.id }}">{{ k.label }} ({{ k.username }})</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="key_user">Für Benutzer</label>
+          <input type="text" class="input w-full font-mono" id="key_user" name="key_user" placeholder="wie in den Schlüssel-Zugangsdaten (meist root)">
+        </div>
+      </div>
+    </section>
+    {% elif action == 'rootssh' %}
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('server', 'size-4 text-base-content/60') }}Container</h2>
+      {% if lxc %}
+      <div class="mb-3 rounded-lg border border-base-300 p-3 text-sm">
+        {% if lxc.type == 'lxc' %}LXC <b>{{ lxc.vmid }}</b> ({{ lxc.name }}) auf Proxmox-Host <b>{{ lxc.node }}</b>
+          <span class="font-mono text-base-content/60">{{ lxc.node_ip or '' }}</span>
+          {% if lxc.node_entry %} · im Hub: <a href="{{ u('/entries/' ~ lxc.node_entry.id) }}" class="link">{{ lxc.node_entry.name }}</a>{% endif %}
+          {% if lxc.status != 'running' %}<div class="mt-1 text-warning">Container läuft nicht ({{ lxc.status }}) — bitte zuerst starten.</div>{% endif %}
+        {% else %}<span class="text-error">{{ lxc.name }} ({{ lxc.vmid }}) ist eine VM — das geht nur bei LXC-Containern.</span>{% endif %}
+      </div>
+      {% else %}
+      {% call ui.alert('error', 'Container nicht gefunden') %}{{ lxc_error }}{% endcall %}
+      {% endif %}
+      <div class="field">
+        <span class="field-label">Aktion</span>
+        <div class="flex flex-col gap-2 text-sm">
+          <label class="inline-flex cursor-pointer items-center gap-2"><input type="radio" class="radio radio-sm" name="mode" value="enable" checked>Root-Login mit Passwort erlauben (<code>PermitRootLogin yes</code>)</label>
+          <label class="inline-flex cursor-pointer items-center gap-2"><input type="radio" class="radio radio-sm" name="mode" value="disable">Zurücknehmen (<code>prohibit-password</code>, nur noch mit Schlüssel)</label>
+        </div>
+      </div>
+      {% call ui.alert('warning') %}Root mit Passwort ist per SSH für Passwort-Raten angreifbar. Besser: SSH-Schlüssel hinterlegen und danach zurücknehmen.{% endcall %}
+    </section>
+    {% elif action == 'sudo' %}
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('shield-check', 'size-4 text-base-content/60') }}sudo</h2>
+      <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="nopasswd"><span>sudo ohne Passwort für den Benutzer (Datei in <code>/etc/sudoers.d</code>)</span></label>
+    </section>
+    {% endif %}
+
+    <section class="subsection">
+      <h2 class="subsection-title">{{ icon('play', 'size-4 text-base-content/60') }}Ansible</h2>
+      {% if action == 'hawser' %}
+      <label class="toggle-row mb-3">
+        <input type="checkbox" class="toggle toggle-primary toggle-sm" name="install" id="install" checked onchange="hawserMode()">
+        <span>Hawser per Ansible auf der Maschine installieren</span>
+      </label>
+      <div class="field hidden" id="token-field">
+        <label class="field-label" for="token">Token des schon laufenden Hawser</label>
+        <input type="password" class="input w-full font-mono" id="token" name="token" autocomplete="off">
+        <p class="hint">Steht in dessen Konfiguration (<code>TOKEN</code>). Mit Installation erzeugt Homelab Hub ein neues.</p>
+      </div>
+      {% endif %}
+      <div class="field" id="credential-field">
+        <label class="field-label" for="credential_id">{{ 'Zugangsdaten für den Proxmox-Host (root)' if action == 'rootssh' else ('Anmelden mit (z.B. Benutzer + su)' if action in ('sudo', 'sshkey') else 'SSH-Zugangsdaten') }}</label>
+        <select class="select w-full" id="credential_id" name="credential_id">
+          <option value="">— auswählen —</option>
+          {% for c in credentials %}<option value="{{ c.id }}" {{ 'selected' if c.id == selected_credential }}>{{ c.label }} ({{ c.username }})</option>{% endfor %}
+        </select>
+        {% if not credentials %}<p class="hint">Noch keine Zugangsdaten — unter <a href="{{ u('/ansible/credentials') }}" class="link">Ansible → Zugangsdaten</a> anlegen.</p>{% endif %}
+      </div>
+      <p class="hint">Playbook: <span class="font-mono">{{ playbook.playbook_label or '—' }}</span> (festgelegt unter <a href="{{ u('/ansible/playbooks') }}" class="link">Ansible → Playbooks</a>)</p>
+      {% if action in ('docker', 'sudo', 'sshkey') %}
+      <label class="toggle-row">
+        <input type="checkbox" class="toggle toggle-sm" name="check_mode">
+        <span>Prüfmodus (<code>--check --diff</code>) — nichts wird verändert</span>
+      </label>
+      {% endif %}
+    </section>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary" {{ 'disabled' if playbook.error or (action == 'hawser' and not connections) or (action == 'sshkey' and not key_credentials) or (action == 'rootssh' and (not lxc or lxc.type != 'lxc')) }}>{{ icon('play') }}{{ 'Anlegen und installieren' if action == 'hawser' else 'Starten' }}</button>
+      <a href="{{ u('/entries/' ~ entry.id) }}#{{ back_tab }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  <aside class="flex flex-col gap-4">
+    {% if action == 'hawser' %}
+    <div class="panel">
+      <div class="panel-header">Verknüpfung</div>
+      <div class="p-4 text-sm">
+        {% if linked %}
+        <p class="mb-3 text-base-content/70">Verknüpft mit <b>{{ linked.connection.label }}</b>, Environment-ID {{ linked.environment_id }}.</p>
+        <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/setup/hawser/test') }}">
+          <button type="submit" class="btn btn-sm w-full">{{ icon('activity', 'size-3.5') }}Verbindung in Dockhand prüfen</button>
+        </form>
+        {% else %}
+        <p class="text-base-content/60">Noch mit keinem Dockhand-Environment verknüpft.</p>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="panel">
+      <div class="panel-header">Ablauf</div>
+      <div class="p-4 text-sm leading-relaxed text-base-content/70">
+        {% if action == 'sudo' %}
+        <p class="mb-2">Installiert sudo und nimmt den Anmelde-Benutzer in die Gruppe „sudo“ (bzw. „wheel“).</p>
+        <p>Frisches Debian ohne sudo: Zugangsdaten mit normalem Benutzer und Become „su“ (root-Passwort) verwenden.</p>
+        {% elif action == 'sshkey' %}
+        <p class="mb-2">Trägt den öffentlichen Schlüssel in <code>~/.ssh/authorized_keys</code> ein. Danach meldet sich Homelab Hub mit den Schlüssel-Zugangsdaten an — bei Debian auch als root.</p>
+        <p>Zum Anmelden für diesen einen Lauf z.B. normaler Benutzer + Become „su“.</p>
+        {% elif action == 'rootssh' %}
+        <p class="mb-2">Läuft auf dem Proxmox-Host und ändert den Container per <code>pct exec</code> — ohne Login im Container.</p>
+        <p>Die Einstellung steht im Container in <code>/etc/ssh/sshd_config.d/10-homelab-hub-root.conf</code>. Das root-Passwort ist das bei der Erstellung des Containers gesetzte.</p>
+        {% elif action == 'docker' %}
+        <p class="mb-2">Installiert Docker Engine mit Compose-Plugin aus dem offiziellen Docker-Repository und startet den Dienst.</p>
+        <p>In einem LXC-Container muss in Proxmox das Feature „nesting“ aktiv sein.</p>
+        {% else %}
+        <ol class="list-decimal space-y-1 pl-4">
+          <li>Environment in Dockhand anlegen (oder übernehmen) und das Token setzen bzw. erzeugen.</li>
+          <li>Maschine mit dem Environment verknüpfen („Läuft Docker“).</li>
+          <li>Hawser als Container installieren — Docker muss schon laufen.</li>
+        </ol>
+        <p class="mt-2">Danach „Verbindung prüfen“. Das Token steht nur verschlüsselt im Lauf und in <code>/etc/hawser/hawser.env</code> (0600) auf der Maschine.</p>
+        {% endif %}
+      </div>
+    </div>
+  </aside>
+</div>
+{% if action == 'hawser' %}
+<script>
+var hawserEdgeUrls = {{ edge_urls | tojson }};
+function hawserMode() {
+  var edge = document.querySelector('input[name=mode]:checked').value === "edge";
+  var install = document.getElementById("install").checked;
+  document.getElementById("standard-fields").classList.toggle("hidden", edge);
+  document.getElementById("token-field").classList.toggle("hidden", install);
+  document.getElementById("credential-field").classList.toggle("hidden", !install);
+  var sel = document.getElementById("connection_id");
+  document.getElementById("edge-url").textContent = sel ? (hawserEdgeUrls[sel.value] || "") : "";
+}
+document.getElementById("connection_id") && document.getElementById("connection_id").addEventListener("change", hawserMode);
+hawserMode();
+</script>
+{% endif %}
+{% endblock %}

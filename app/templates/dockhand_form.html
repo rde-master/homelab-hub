@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Dockhand bearbeiten' if connection else 'Dockhand verbinden' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Dockhand bearbeiten' if connection else 'Dockhand verbinden', sub=connection.url if connection else None) }}
+{{ ui.flash(msg, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/dockhand/' ~ connection.id) if connection else u('/dockhand/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ connection.label if connection else '' }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="url">Adresse</label>
+        <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ connection.url if connection else '' }}"
+               placeholder="http://10.0.0.20:3000" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="secret">{{ 'Neues API-Token (leer = unverändert)' if connection else 'API-Token' }}</label>
+      <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if connection else 'dh_…' }}" {{ 'required' if not connection }}>
+      <p class="hint">Erzeugt in Dockhand unter Settings → API Tokens.</p>
+    </div>
+
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="verify_tls" name="verify_tls" {{ 'checked' if connection and connection.verify_tls }}>
+      <span>TLS-Zertifikat prüfen</span>
+    </label>
+    {% if connection %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if connection.enabled }}>
+      <span>aktiv</span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/dockhand') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if connection %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <a href="{{ u('/dockhand/' ~ connection.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-sm w-full justify-start">{{ icon('search') }}Durchsuchen</a>
+      <form method="post" action="{{ u('/dockhand/' ~ connection.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}API-Token prüfen</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/dockhand/' ~ connection.id ~ '/delete') }}"
+            onsubmit="return confirm('Verbindung wirklich löschen?')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

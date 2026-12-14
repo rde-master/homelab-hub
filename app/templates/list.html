@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Liste — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Liste', 'Alle verwalteten Dienste und Maschinen mit ihrem Stand auf den Zielsystemen.') %}
+  <a href="{{ u('/entries/new?type=host') }}" class="btn btn-sm">{{ icon('plus') }}Maschine</a>
+  <a href="{{ u('/entries/new?type=service') }}" class="btn btn-sm">{{ icon('plus') }}Dienst</a>
+  <form method="post" action="{{ u('/sync') }}" data-progress="Mit NPM und Pi-hole abgleichen">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('refresh-cw') }}Jetzt abgleichen</button>
+  </form>
+{% endcall %}
+
+{{ ui.flash(msg, error) }}
+{% for e in kuma_errors %}{% call ui.alert('warning', 'Uptime-Kuma-Status nicht abrufbar') %}{{ e }}{% endcall %}{% endfor %}
+{% for e in updates.errors %}{% call ui.alert('warning', 'Update-Stand nicht abrufbar') %}{{ e }} — angezeigt wird der letzte bekannte Stand.{% endcall %}{% endfor %}
+
+{% call ui.kpis() %}
+  {{ ui.kpi('Dienste', stats.services, 'globe', 'success', 'Proxy-Hosts') }}
+  {{ ui.kpi('Maschinen', stats.hosts, 'server', 'primary', 'DNS-Einträge') }}
+  {{ ui.kpi('Updates', stats.updates, 'package-check', 'warning' if stats.updates else 'neutral', 'verfügbar') }}
+  {{ ui.kpi('Fehlend', stats.missing, 'circle-alert', 'error' if stats.missing else 'neutral', 'auf mind. einem Ziel') }}
+  {% if kuma_enabled %}
+  {{ ui.kpi('Offline', stats.kuma_offline, 'heart-pulse', 'error' if stats.kuma_offline else 'success',
+            'von ' ~ stats.kuma_linked ~ ' überwachten', '/uptimekuma') }}
+  {% endif %}
+{% endcall %}
+
+<div class="panel">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+    <div class="flex flex-wrap items-center gap-3">
+      <div role="tablist" class="tabs tabs-box tabs-sm">
+        <a role="tab" href="{{ u('/list') }}" class="tab {{ 'tab-active' if not type_filter }}">Alle</a>
+        <a role="tab" href="{{ u('/list?type=service') }}" class="tab {{ 'tab-active' if type_filter == 'service' }}">Dienste</a>
+        <a role="tab" href="{{ u('/list?type=host') }}" class="tab {{ 'tab-active' if type_filter == 'host' }}">Maschinen</a>
+      </div>
+      {{ ui.filter('#entries-table') }}
+    </div>
+    <div>{% set update_next = '/list' %}{% include "_update_status.html" %}</div>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="entries-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Typ</th>
+          <th>Ziel</th>
+          <th>Aktiv</th>
+          <th data-no-sort>Status</th>
+          {% if kuma_enabled %}<th>Erreichbar</th>{% endif %}
+          <th data-no-sort>Update</th>
+          <th data-no-sort></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        {% set is_service = row.entry.type == 'service' %}
+        <tr>
+          <td>
+            <div class="flex items-center gap-3">
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ 'bg-success/10 text-success' if is_service else 'bg-primary/10 text-primary' }}">
+                {{ icon('globe' if is_service else 'server', 'size-4') }}
+              </span>
+              <div class="min-w-0">
+                <a href="{{ u('/entries/' ~ row.entry.id) }}" class="font-medium hover:text-primary">{{ row.entry.name }}</a>
+                {% if row.has_exclusions %}<span class="badge badge-warning badge-soft badge-xs ml-1">Ausschluss</span>{% endif %}
+              </div>
+            </div>
+          </td>
+          <td class="text-base-content/70">{{ 'Dienst' if is_service else 'Maschine' }}</td>
+          <td class="font-mono text-xs text-base-content/70">{{ row.entry.target_address }}{% if row.entry.target_port %}:{{ row.entry.target_port }}{% endif %}</td>
+          <td data-sort-value="{{ 1 if row.entry.enabled else 0 }}">{{ ui.enabled_badge(row.entry.enabled, off='aus') }}</td>
+          <td>
+            <div class="flex items-center gap-1.5">
+            {% for s in row.statuses %}
+              {% set sv = {'vorhanden': 'success', 'fehlt': 'error', 'abweichend': 'warning'}.get(s.state, 'neutral') %}
+              <span class="tooltip" data-tip="{{ s.target.label }}: {{ s.state }}">
+                <span class="status status-{{ sv }} status-md" aria-label="{{ s.target.label }}: {{ s.state }}"></span>
+              </span>
+            {% endfor %}
+            </div>
+          </td>
+          {% if kuma_enabled %}
+          <td data-sort-value="{{ {0: 0, 2: 1, 3: 2, 1: 3}.get(row.kuma.status, 4) if row.kuma else 5 }}">
+            {% if row.kuma %}
+              {% set k = row.kuma %}
+              <span class="tooltip" data-tip="{{ k.detail or k.label }}">
+                {% if k.monitor_url %}<a href="{{ k.monitor_url }}" target="_blank" rel="noopener">{{ ui.dot_badge(k.label, k.variant) }}</a>
+                {% else %}{{ ui.dot_badge(k.label, k.variant) }}{% endif %}
+              </span>
+              {% if k.cert_warning %}<span class="badge badge-warning badge-soft badge-xs ml-1" title="TLS-Zertifikat läuft bald ab">Zert. {{ k.cert_days }} T</span>{% endif %}
+            {% else %}<span class="text-base-content/30">—</span>{% endif %}
+          </td>
+          {% endif %}
+          <td>
+            {% set up = row.updates %}
+            {% if not up.known %}
+              <span class="text-base-content/30">—</span>
+            {% elif row.entry.type == 'host' %}
+              <span class="flex flex-wrap gap-1">
+              {% if up.packages and up.packages.count %}
+                <span title="Paket-Updates laut Update Dashboard{{ (', davon ' ~ up.packages.security ~ ' sicherheitsrelevant') if up.packages.security }}">{{ ui.dot_badge(up.packages.count ~ ' Paket' ~ ('e' if up.packages.count != 1 else ''), 'warning') }}</span>
+              {% endif %}
+              {% if up.containers and up.containers.count %}
+                <span title="Neues Image laut Dockhand: {{ up.containers.containers | map(attribute='name') | join(', ') }}">{{ ui.dot_badge(up.containers.count ~ ' Container', 'warning') }}</span>
+              {% endif %}
+              {% if up.packages and up.packages.reboot %}
+                <span title="Laut Update Dashboard steht ein Neustart aus">{{ ui.dot_badge('Neustart', 'warning') }}</span>
+              {% endif %}
+              {% if not up.count and not (up.packages and up.packages.reboot) %}{{ ui.dot_badge('aktuell', 'success') }}{% endif %}
+              </span>
+            {% elif up.count %}
+              <span class="flex flex-wrap gap-1">
+              {% if up.container and up.container.has_update %}
+                <span title="Neues Image laut Dockhand{{ (': ' ~ up.container.image) if up.container.image }}">{{ ui.dot_badge('Update verfügbar', 'warning') }}</span>
+              {% endif %}
+              {% if up.github and up.github.has_update %}
+                <a href="{{ u('/entries/' ~ row.entry.id) }}#github" title="Neue Version auf GitHub ({{ up.github.repo }}), installiert {{ up.github.installed }}">{{ ui.dot_badge(up.github.latest ~ ' verfügbar', 'warning') }}</a>
+              {% endif %}
+              </span>
+            {% elif up.github and up.github.status == 'missing' %}
+              <a href="{{ u('/entries/' ~ row.entry.id) }}#github" title="GitHub-Repository {{ up.github.repo }} nicht gefunden">{{ ui.dot_badge('GitHub?', 'error') }}</a>
+            {% else %}
+              <span {% if up.github and up.github.latest %}title="{{ up.github.repo }}: {{ up.github.installed or up.github.latest }}"{% endif %}>{{ ui.dot_badge('aktuell', 'success') }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="flex justify-end gap-1">
+              {% if is_service %}
+              <a href="{{ row.entry.scheme }}://{{ row.entry.name }}" target="_blank" rel="noopener"
+                 class="btn btn-ghost btn-xs" title="Dienst in neuem Tab öffnen">{{ icon('external-link', 'size-3.5') }}Öffnen</a>
+              {% endif %}
+              {% if not is_service %}
+              <a href="{{ u('/ansible/run?host=' ~ row.entry.id) }}" class="btn btn-ghost btn-xs" title="Ansible-Playbook auf dieser Maschine starten">{{ icon('play', 'size-3.5') }}Ansible</a>
+              {% endif %}
+              <a href="{{ u('/entries/' ~ row.entry.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="{{ 8 if kuma_enabled else 7 }}" class="empty-row">Noch keine Einträge. Leg einen an, oder übernimm den Bestand.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if last_run %}
+  <div class="flex flex-wrap items-center gap-2 border-t border-base-300 px-5 py-3 text-xs text-base-content/60">
+    {{ icon('activity', 'size-3.5') }}
+    Letzter Abgleich: <a href="{{ u('/runs/' ~ last_run.id) }}" class="link link-hover">{{ last_run.started_at | dt }}</a>
+    {{ ui.run_status_badge(last_run.status) }}
+    {% if last_run.dry_run %}<span class="badge badge-ghost badge-sm">Trockenlauf</span>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

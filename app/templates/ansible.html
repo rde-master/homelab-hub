@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Ansible — Homelab Hub{% endblock %}
+{% block head %}{% if active %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+{% call ui.header('Ansible', 'Playbooks aus der eigenen GitLab-Instanz auf den Maschinen von Homelab Hub ausführen — per Klick oder nach Zeitplan.') %}
+  <a href="{{ u('/ansible/run') }}" class="btn btn-primary btn-sm">{{ icon('play') }}Playbook starten</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% include "_ansible_nav.html" %}
+{% set table_id = 'ansible-runs-table' %}
+{% include "_ansible_runs_table.html" %}
+{% endblock %}

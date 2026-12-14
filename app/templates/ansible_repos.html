@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Playbook-Quellen — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Ansible', 'Playbook-Quellen: Git-Projekte auf der eigenen GitLab-Instanz.') %}
+  <a href="{{ u('/ansible/repos/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Quelle anlegen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% include "_ansible_nav.html" %}
+{% call ui.tiles(wide=true) %}
+  {% for r in repos %}
+  {% call ui.tile(r.label, href='/ansible/repos/' ~ r.id, ic='git-branch', tone='secondary',
+                  sub=r.url ~ '/' ~ r.project, enabled=r.enabled,
+                  facts=[('Branch', r.branch), ('Stand', commits[r.id] or 'noch nicht abgerufen')]) %}
+    <form method="post" action="{{ u('/ansible/repos/' ~ r.id ~ '/sync') }}" data-progress="Playbook-Quelle abrufen"><button class="btn btn-primary btn-soft btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Abrufen</button></form>
+    <a href="{{ u('/ansible/repos/' ~ r.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not repos %}
+{% call ui.tile_empty('Noch keine Playbook-Quelle.', 'git-branch') %}{% endcall %}
+{% endif %}
+{% endblock %}

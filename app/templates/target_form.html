@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Ziel bearbeiten' if target else 'Neues Ziel' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Ziel bearbeiten' if target else 'Neues Ziel', sub=target.url if target else None) }}
+{{ ui.flash(msg, error) }}
+
+{% if not target %}
+{% call ui.alert('info') %}
+  Sobald dieses Ziel angelegt ist, erhält es beim nächsten Lauf sofort alle nicht
+  ausgeschlossenen Einträge passenden Typs. Starte danach zur Sicherheit einen
+  Trockenlauf gegen genau dieses Ziel.
+{% endcall %}
+{% endif %}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/targets/' ~ target.id) if target else u('/targets/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="kind">Art</label>
+        {% if target %}
+        <input type="text" class="input w-full" id="kind" value="{{ 'NPM' if target.kind == 'npm' else 'Pi-hole' }}" disabled>
+        {% else %}
+        <select class="select w-full" id="kind" name="kind">
+          <option value="npm">NPM (Proxy Hosts)</option>
+          <option value="pihole">Pi-hole (DNS-Records)</option>
+        </select>
+        {% endif %}
+      </div>
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ target.label if target else '' }}" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="url">Adresse (z.B. http://10.0.0.5:81)</label>
+      <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ target.url if target else '' }}" required>
+    </div>
+
+    <div class="form-grid">
+      {% if not target or target.kind == 'npm' %}
+      <div class="field">
+        <label class="field-label" for="username">Benutzername (nur NPM)</label>
+        <input type="text" class="input w-full" id="username" name="username" value="{{ target.username if target else '' }}">
+      </div>
+      {% endif %}
+      <div class="field">
+        <label class="field-label" for="secret">{{ 'Neues Passwort / Secret (leer = unverändert)' if target else 'Passwort / Secret' }}</label>
+        <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if target else '' }}" {{ 'required' if not target }}>
+      </div>
+    </div>
+
+    {% if target %}
+    <label class="toggle-row mb-5">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if target.enabled }}>
+      <span>aktiv (deaktiviert schaltet dieses Ziel für alle Einträge ab)</span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/targets') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if target %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <form method="post" action="{{ u('/targets/' ~ target.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}Erreichbarkeit prüfen</button>
+      </form>
+      <form method="post" action="{{ u('/targets/' ~ target.id ~ '/dry-run') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('play') }}Trockenlauf gegen dieses Ziel</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/targets/' ~ target.id ~ '/delete') }}"
+            onsubmit="return confirm('Ziel wirklich löschen? Dort angelegte Objekte bleiben unangetastet zurück — vorher leeren wird empfohlen.')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

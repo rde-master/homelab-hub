@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Snapshot {{ 'vergleichen' if diff else 'durchsuchen' }} — Homelab Hub{% endblock %}
+{% set base = '/backup/dockhand/' ~ connection.id %}
+{% set back = base ~ '/snapshots?' ~ ({'config': config} if config else {'destination': destination_id}) | urlencode %}
+{% block content %}
+{% call ui.header(('Vergleich ' if diff else 'Snapshot ') ~ snapshot_id, sub=connection.label ~ ((' · ' ~ path) if path else '')) %}
+  {% if not diff %}<a class="btn btn-primary btn-soft btn-sm" href="{{ u(base ~ '/restore?' ~ {'destination': destination_id, 'snapshot': snapshot_id, 'config': config} | urlencode) }}">{{ icon('rotate-ccw') }}Wiederherstellen</a>{% endif %}
+  <a href="{{ u(back) }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Snapshots</a>
+{% endcall %}
+{% if error %}{% call ui.alert('warning') %}{{ error }}{% endcall %}{% endif %}
+
+{% if entries %}
+<div class="panel mb-4">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Name</th><th>Größe</th><th>Geändert</th></tr></thead>
+      <tbody>
+        {% if parent %}<tr><td colspan="3"><a class="link" href="{{ u(base ~ '/snapshots/' ~ snapshot_id ~ '/browse?' ~ {'destination': destination_id, 'path': parent, 'config': config} | urlencode) }}">{{ icon('arrow-left', 'size-3.5 inline') }} ..</a></td></tr>{% endif %}
+        {% for e in entries %}
+        <tr>
+          <td class="font-mono text-sm">{% if e.dir %}<a class="link" href="{{ u(base ~ '/snapshots/' ~ snapshot_id ~ '/browse?' ~ {'destination': destination_id, 'path': e.path or ((path.rstrip('/') ~ '/' ~ e.name)), 'config': config} | urlencode) }}">{{ icon('folder', 'size-3.5 inline') }} {{ e.name }}/</a>{% else %}{{ e.name }}{% endif %}</td>
+          <td class="text-sm tabular-nums">{{ e.size | bytes if e.size else '' }}</td>
+          <td class="text-sm">{{ e.mtime | dt if e.mtime else '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% elif not error %}
+<p class="hint mb-4">{{ 'Keine Unterschiede gemeldet.' if diff else 'Leer — oder Dockhand liefert den Inhalt in einer Form, die der Hub nicht als Liste erkennt (siehe Rohdaten).' }}</p>
+{% endif %}
+{% if raw is not none %}
+<details {{ 'open' if diff or not entries }}><summary class="cursor-pointer text-xs text-base-content/50">Antwort von Dockhand</summary>
+  <pre class="ansible-output mt-2">{{ raw | tojson(indent=2) }}</pre></details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Kategorie bearbeiten' if category else 'Neue Kategorie' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Kategorie bearbeiten' if category else 'Neue IP-Kategorie', sub=category.network if category else None) }}
+{{ ui.flash(None, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/ipam/' ~ category.id ~ '/edit') if category else u('/ipam/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="name">Name</label>
+        <input type="text" class="input w-full" id="name" name="name" value="{{ values.name or '' }}" required placeholder="Server, IoT, Gäste, …">
+      </div>
+      <div class="field">
+        <label class="field-label" for="network">Netz (CIDR)</label>
+        <input type="text" class="input w-full font-mono" id="network" name="network" value="{{ values.network or '' }}" required placeholder="192.168.1.0/24">
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="range_start">Bereich von (leer = erste nutzbare Adresse)</label>
+        <input type="text" class="input w-full font-mono" id="range_start" name="range_start" value="{{ values.range_start or '' }}" placeholder="192.168.1.10">
+      </div>
+      <div class="field">
+        <label class="field-label" for="range_end">Bereich bis (leer = letzte nutzbare Adresse)</label>
+        <input type="text" class="input w-full font-mono" id="range_end" name="range_end" value="{{ values.range_end or '' }}" placeholder="192.168.1.49">
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="gateway">Gateway (optional)</label>
+        <input type="text" class="input w-full font-mono" id="gateway" name="gateway" value="{{ values.gateway or '' }}" placeholder="192.168.1.1">
+      </div>
+      <div class="field">
+        <label class="field-label" for="vlan">VLAN (optional)</label>
+        <input type="number" min="1" max="4094" class="input w-full" id="vlan" name="vlan" value="{{ values.vlan or '' }}">
+      </div>
+    </div>
+    <div class="field">
+      <label class="inline-flex cursor-pointer items-start gap-2">
+        <input type="checkbox" class="checkbox checkbox-sm mt-0.5" name="virtual" value="1" {{ 'checked' if values.virtual in ('1', 'on') }}>
+        <span><span class="text-sm font-medium">Bereich für virtuelle Server</span>
+          <span class="block text-xs text-base-content/60">Zeigt je Adresse, auf welchem Proxmox-Host die VM bzw. der LXC läuft – mit VMID, Bridge, Netzwerkkarte und VLAN.</span></span>
+      </label>
+    </div>
+    <div class="field">
+      <span class="field-label">Farbe</span>
+      <div class="flex flex-wrap gap-3">
+        {% for col in colors %}
+        <label class="inline-flex cursor-pointer items-center gap-1.5 text-sm">
+          <input type="radio" class="radio radio-sm" name="color" value="{{ col }}" {{ 'checked' if (values.color or 'primary') == col }}>
+          <span class="badge badge-sm {{ {'primary': 'badge-primary', 'secondary': 'badge-secondary', 'accent': 'badge-accent', 'info': 'badge-info', 'success': 'badge-success', 'warning': 'badge-warning', 'error': 'badge-error', 'neutral': 'badge-neutral'}[col] }}">{{ col }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="note">Beschreibung</label>
+      <input type="text" class="input w-full" id="note" name="note" value="{{ values.note or '' }}">
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/ipam/' ~ category.id) if category else u('/ipam') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  <aside class="panel">
+    <div class="panel-header">Hinweise</div>
+    <div class="p-4 text-sm leading-relaxed text-base-content/70">
+      <p class="mb-2">Liegt eine Adresse in mehreren Kategorien, zählt sie zur kleinsten. So kann z.B. „Server“
+        (.10–.49) innerhalb von „Heimnetz“ (/24) liegen.</p>
+      <p class="mb-2">Netz- und Broadcast-Adresse sind nicht nutzbar und werden nie als frei gezählt.</p>
+      <p>Die Proxmox-Verbindung kommt aus dem Hardware-Stand der Maschine (Reiter „Hardware“ im Eintrag, dort aktualisieren).</p>
+      {% if category %}
+      <div class="divider my-3"></div>
+      <form method="post" action="{{ u('/ipam/' ~ category.id ~ '/delete') }}"
+            onsubmit="return confirm('Kategorie „{{ category.name }}“ löschen? Einträge und Reservierungen bleiben erhalten.')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Kategorie löschen</button>
+      </form>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

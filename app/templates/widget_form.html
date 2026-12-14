@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "_widgets.html" import stage, sizes, area_list, script_box %}
+{% block title %}{{ initial.name if widget else 'Neues Widget' }} — iOS-Widgets — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(initial.name if widget else 'Neues Widget', 'Größe, Bausteine und Farben wählen — die Vorschau zeigt den aktuellen Stand des Hubs, so wie ihn das iPhone bekommt.') %}
+  <a href="{{ u('/widgets') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Alle Widgets</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if script %}{{ script_box(script, widget.origin) }}{% endif %}
+
+<form method="post" action="{{ u('/widgets/' ~ widget.id) if widget else u('/widgets/new') }}"
+      class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_23.5rem]" data-widget-form data-widget-editor>
+  <input type="hidden" name="layout" value='{{ initial.layout | tojson }}'>
+  <input type="hidden" name="origin" data-widget-origin>
+  <script type="application/json" data-widget-config>{{ config | tojson }}</script>
+
+  <div class="order-first min-w-0 lg:sticky lg:top-20 lg:order-last">
+    {{ stage(preview) }}
+    <p class="hint px-1" data-widget-lock-hint {{ 'hidden' if not w.is_lock(initial.size) }}>Auf dem Sperrbildschirm färbt iOS das Widget selbst ein — Farben und Hintergrund gelten dort nicht.</p>
+    <p class="hint px-1">Was nicht in die gewählte Größe passt, lässt das Widget unten weg.</p>
+  </div>
+
+  <div class="flex min-w-0 flex-col gap-4">
+    <div class="panel">
+      <div class="panel-header">Allgemein</div>
+      <div class="panel-body">
+        <div class="field">
+          <label class="field-label" for="widget-name">Name</label>
+          <input type="text" class="input w-full" id="widget-name" name="name" value="{{ initial.name }}" maxlength="40" autocomplete="off">
+        </div>
+        <div class="field mb-0">
+          <span class="field-label">Größe</span>
+          {{ sizes(w, initial.size) }}
+          <p class="hint">Klein, Mittel und Groß sind für den Home-Bildschirm; Sperrbildschirm, Rund und Zeile für den Sperrbildschirm (ab iOS 16).</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">Bausteine</div>
+      <div class="panel-body">
+        <ul class="widget-items" data-widget-items></ul>
+        <noscript><p class="text-sm text-warning">Der Editor braucht JavaScript.</p></noscript>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <select class="select select-sm min-w-0 flex-1" data-widget-add-kind aria-label="Neuer Baustein">
+            {% for k in config.kinds %}<option value="{{ k.kind }}" {{ 'selected' if k.kind == 'issues' }}>{{ k.label }}</option>{% endfor %}
+          </select>
+          <button type="button" class="btn btn-sm" data-widget-add>{{ icon('plus') }}Hinzufügen</button>
+        </div>
+        <template data-widget-item-template>
+          <li class="widget-item">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium" data-label></div>
+              <input type="text" class="input input-xs mt-1 w-full max-w-xs" maxlength="40" placeholder="automatisch" aria-label="Text der Überschrift" data-title hidden>
+              <select class="select select-xs mt-1 w-auto" aria-label="Anzahl der Punkte" data-count hidden>
+                {% for n in config.counts %}<option value="{{ n }}">{{ n }} {{ 'Punkt' if n == 1 else 'Punkte' }}</option>{% endfor %}
+              </select>
+            </div>
+            <button type="button" class="btn btn-square btn-ghost btn-xs" data-up title="Nach oben" aria-label="Nach oben">{{ icon('arrow-up', 'size-4') }}</button>
+            <button type="button" class="btn btn-square btn-ghost btn-xs" data-down title="Nach unten" aria-label="Nach unten">{{ icon('arrow-down', 'size-4') }}</button>
+            <button type="button" class="btn btn-square btn-ghost btn-xs text-error" data-remove title="Entfernen" aria-label="Entfernen">{{ icon('x', 'size-4') }}</button>
+          </li>
+        </template>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">Gestaltung</div>
+      <div class="panel-body">
+        {% set style = initial.layout.style %}
+        <div class="form-grid">
+          <div class="field">
+            <label class="field-label" for="widget-appearance">Erscheinungsbild</label>
+            <select class="select w-full" id="widget-appearance" data-widget-style="appearance">
+              {% for key, label in w.APPEARANCES.items() %}<option value="{{ key }}" {{ 'selected' if style.appearance == key }}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="widget-accent">Akzentfarbe</label>
+            <select class="select w-full" id="widget-accent" data-widget-style="accent">
+              <option value="state" {{ 'selected' if style.accent == 'state' }}>Nach Zustand (grün, orange, rot)</option>
+              {% for key, color in w.COLORS.items() %}<option value="{{ key }}" {{ 'selected' if style.accent == key }}>{{ color[0] }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field md:mb-0">
+            <label class="field-label" for="widget-background">Hintergrund</label>
+            <select class="select w-full" id="widget-background" data-widget-style="background">
+              {% for key, label in w.BACKGROUNDS.items() %}<option value="{{ key }}" {{ 'selected' if style.background == key }}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field mb-0">
+            <label class="field-label" for="widget-font">Schriftgröße</label>
+            <select class="select w-full" id="widget-font" data-widget-style="fontSize">
+              {% for key, label in w.FONT_SIZES.items() %}<option value="{{ key }}" {{ 'selected' if style.fontSize == key }}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <p class="hint mt-4">Fehler stehen immer rot, Warnungen orange. Die Akzentfarbe gilt, solange nichts offen ist.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">Bereiche</div>
+      <div class="panel-body">
+        {{ area_list(areas, initial.areas, gone) }}
+        <p class="hint">Keiner gewählt = alles, was der Hub kennt, samt Abläufen und Einrichtung — dieselbe Zahl wie unter „Handlungsbedarf“.
+          Mit Auswahl zählen nur die Maschinen und Dienste dieser Bereiche, und nur sie verlassen den Hub.</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}{{ 'Sichern' if widget else 'Widget anlegen' }}</button>
+      <a href="{{ u('/widgets') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </div>
+</form>
+
+{% if widget %}
+<div class="panel mt-6">
+  <div class="panel-header">Zugang</div>
+  <div class="panel-body">
+    <dl class="mb-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
+      <div><dt class="text-xs text-base-content/50">Zuletzt abgerufen</dt><dd>{{ (widget.last_used_at | dt) if widget.last_used_at else 'noch nicht' }}</dd></div>
+      <div><dt class="text-xs text-base-content/50">Angelegt</dt><dd>{{ widget.created_at | dt }}</dd></div>
+      <div class="min-w-0"><dt class="text-xs text-base-content/50">Adresse im Skript</dt><dd class="truncate font-mono text-xs leading-5">{{ widget.origin or '—' }}/api/widget</dd></div>
+    </dl>
+    <div class="flex flex-wrap gap-2">
+      <form method="post" action="{{ u('/widgets/' ~ widget.id ~ '/renew') }}"
+            onsubmit="return confirm('Neues Skript ausstellen? Das bisherige Skript bekommt danach keine Werte mehr.')">
+        <input type="hidden" name="origin" data-widget-origin>
+        <button type="submit" class="btn btn-sm">{{ icon('key-round') }}Neues Skript (neuer Zugang)</button>
+      </form>
+      <form method="post" action="{{ u('/widgets/' ~ widget.id ~ '/delete') }}"
+            onsubmit="return confirm('Dieses Widget widerrufen? Es bekommt danach keine Werte mehr.')">
+        <button type="submit" class="btn btn-ghost btn-sm text-error">{{ icon('trash-2') }}Widget widerrufen</button>
+      </form>
+    </div>
+    <p class="hint mt-3">Ein neues Skript ist nötig, wenn das alte verloren ging oder der Hub unter einer anderen Adresse erreichbar ist.
+      Das Token steht nur im Skript; im Hub liegt davon nur ein Hash.</p>
+  </div>
+</div>
+{% endif %}
+<script src="{{ asset('widgets.js') }}" data-prefix="{{ u('') }}" defer></script>
+{% endblock %}

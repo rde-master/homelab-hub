@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Benachrichtigungen — Homelab Hub{% endblock %}
+{% set channel_icon = {'email': 'mail', 'pushover': 'bell', 'homeassistant': 'house'} %}
+{% block content %}
+{% call ui.header('Benachrichtigungen', 'Alles an einer Stelle: über welche Wege der Hub meldet, welcher Anlass über welchen Weg geht — und regelmäßige Statusmeldungen, frei zusammengestellt aus allem, was der Hub weiß.') %}
+  <a href="{{ u('/notifications?neu=1') }}#statusmeldung" class="btn btn-primary btn-sm">{{ icon('plus') }}Statusmeldung</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% set active = channels.values() | selectattr('enabled') | list %}
+{% set enabled_reports = reports | selectattr('enabled') | list %}
+{% call ui.kpis() %}
+  {{ ui.kpi('Wege aktiv', (active | length) ~ ' / 3', 'bell', 'success' if active else 'warning', (active | map(attribute='label') | join(', ')) if active else 'noch keiner eingerichtet') }}
+  {{ ui.kpi('Statusmeldungen', enabled_reports | length, 'calendar-clock', 'primary' if enabled_reports else 'neutral', (reports | length) ~ ' angelegt') }}
+  {{ ui.kpi('Anlässe', kinds | length, 'list', 'neutral', 'von Ausfall bis neues Gerät') }}
+  {% set last = log[0] if log else none %}
+  {{ ui.kpi('Zuletzt', (last.ts | dt) if last else 'noch nichts', 'clock', ('error' if 'fehlgeschlagen' in last.event else 'success') if last else 'neutral', last.event | replace('_', ' ') if last else '—') }}
+{% endcall %}
+
+{# --- Wege --- #}
+<h2 class="mb-3 text-sm font-semibold text-base-content/70">Wege</h2>
+<div class="mb-8 grid gap-4 md:grid-cols-3">
+  {% for key, c in channels.items() %}
+  <div class="tone-card flex flex-col gap-3 p-4" data-tone="{{ 'success' if c.enabled else ('warning' if c.configured else '') }}">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl {{ 'bg-success/10 text-success' if c.enabled else 'bg-base-200 text-base-content/60' }}">{{ icon(channel_icon[key], 'size-5') }}</span>
+        <div class="min-w-0">
+          <div class="font-semibold">{{ c.label }}</div>
+          <div class="truncate text-xs text-base-content/55" title="{{ c.detail }}">{{ c.detail }}</div>
+        </div>
+      </div>
+      {% if c.enabled %}{{ ui.dot_badge('aktiv', 'success') }}{% elif c.configured %}{{ ui.dot_badge('aus', 'warning') }}{% else %}{{ ui.dot_badge('nicht eingerichtet', 'neutral') }}{% endif %}
+    </div>
+    <div class="text-xs text-base-content/60">
+      {{ c.kinds | length }} von {{ kinds | length }} Anlässen ·
+      {% if c.last %}zuletzt {{ c.last.time | dt }}{% if c.last.error %} · <span class="text-error" title="{{ c.last.error }}">mit Fehler</span>{% endif %}{% else %}noch nie gelaufen{% endif %}
+    </div>
+    <div class="mt-auto flex flex-wrap gap-1">
+      <a href="{{ u(c.href) }}" class="btn btn-ghost btn-xs">{{ icon('settings', 'size-3.5') }}einrichten</a>
+      {% if c.configured %}
+      <form method="post" action="{{ u({'email': '/notifications/email/test', 'pushover': '/pushover/test', 'homeassistant': '/homeassistant/test'}[key]) }}" data-progress="Testnachricht senden">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('send', 'size-3.5') }}Testnachricht</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# --- Anlässe je Weg --- #}
+<form method="post" action="{{ u('/notifications/kinds') }}" class="panel mb-8" id="anlaesse">
+  <div class="panel-header">Was über welchen Weg gemeldet wird
+    <button type="submit" class="btn btn-primary btn-xs">{{ icon('check', 'size-3.5') }}Speichern</button></div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Anlass</th>{% for key, c in channels.items() %}<th class="text-center">{{ c.label }}{% if not c.enabled %}<div class="text-[0.65rem] font-normal normal-case text-base-content/45">{{ 'aus' if c.configured else 'nicht eingerichtet' }}</div>{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for kind, label in kinds.items() %}
+        <tr>
+          <td class="text-sm">{{ label }}</td>
+          {% for key, c in channels.items() %}
+          <td class="text-center"><input type="checkbox" class="checkbox checkbox-sm" name="kind_{{ key }}" value="{{ kind }}" {{ 'checked' if kind in c.kinds }} aria-label="{{ label }} über {{ c.label }}"></td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint px-5 pb-4">Gemeldet wird, was sich seit dem letzten Nachsehen geändert hat — Probleme und, wo gewählt, die Entwarnung. Mehr als drei
+    gleichartige auf einmal ergeben eine Sammelmeldung, per E-Mail kommt alles eines Durchgangs in einer Nachricht. Ausfälle, deren Ursache
+    selbst ausgefallen ist, nennt die Meldung der Ursache mit.{% if ha_events %} Home Assistant bekommt zusätzlich jedes Ereignis für eigene Automationen.{% endif %}</p>
+</form>
+
+{# --- Statusmeldungen --- #}
+<div class="mb-8" id="statusmeldungen">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">Regelmäßige Statusmeldungen <span class="badge badge-ghost badge-sm">{{ reports | length }}</span></h2>
+  {% call ui.tiles(wide=true) %}
+    {% for r in reports %}
+    {% set state %}{% if not r.enabled %}{{ ui.dot_badge('pausiert', 'neutral') }}{% elif r.last_error %}<span title="{{ r.last_error }}">{{ ui.dot_badge('Fehler', 'error') }}</span>{% else %}{{ ui.dot_badge('aktiv', 'success') }}{% endif %}{% endset %}
+    {% call ui.tile(r.name, ic='calendar-clock', tone='error' if r.last_error else ('primary' if r.enabled else 'neutral'),
+                    sub=r.schedule_text ~ (' · nur bei Handlungsbedarf' if r.only_issues else ''), state=state,
+                    facts=[('Wege', r.channel_labels | join(', ')),
+                           ('Inhalte', r.section_labels | join(', ')),
+                           ('Bereiche', (r.areas | length ~ ' gewählt') if r.areas else 'alle'),
+                           ('Zuletzt gesendet', (r.last_sent_at | dt) if r.last_sent_at else 'noch nie'),
+                           ('Nächste', r.next_run.strftime('%d.%m.%Y, %H:%M') if r.next_run else ('—' if not r.enabled else 'nach dem Neustart'))]) %}
+      <form method="post" action="{{ u('/notifications/reports/' ~ r.id ~ '/send') }}" data-progress="Statusmeldung senden">
+        <button type="submit" class="btn btn-primary btn-soft btn-xs">{{ icon('send', 'size-3.5') }}jetzt senden</button>
+      </form>
+      <a href="{{ u('/notifications?edit=' ~ r.id) }}#statusmeldung" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+      <form method="post" action="{{ u('/notifications/reports/' ~ r.id ~ '/delete') }}" onsubmit="return confirm('Statusmeldung „{{ r.name }}“ löschen?')">
+        <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}löschen</button>
+      </form>
+    {% endcall %}
+    {% endfor %}
+  {% endcall %}
+  {% if not reports %}
+  {% call ui.tile_empty('Noch keine Statusmeldung — etwa jeden Morgen um 7 Uhr eine Zusammenfassung per E-Mail.', 'calendar-clock') %}
+    <a href="{{ u('/notifications?neu=1') }}#statusmeldung" class="btn btn-primary btn-sm">{{ icon('plus') }}Statusmeldung anlegen</a>
+  {% endcall %}
+  {% endif %}
+</div>
+
+{% if new or editing %}
+{% set d = draft %}
+<form method="post" action="{{ u('/notifications/reports') }}" class="panel mb-8" id="statusmeldung" data-report-form>
+  <input type="hidden" name="id" value="{{ d.id or '' }}">
+  <div class="panel-header">{{ 'Statusmeldung bearbeiten' if editing else 'Neue Statusmeldung' }}</div>
+  <div class="panel-body grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+    <div class="min-w-0">
+      <div class="grid gap-x-6 md:grid-cols-2">
+        <label class="field"><span class="field-label">Name</span>
+          <input type="text" class="input w-full" name="name" maxlength="80" required value="{{ d.name }}"></label>
+        <label class="field"><span class="field-label">Wann</span>
+          <select class="select w-full" name="schedule_kind" data-report-kind>
+            {% for k, label in schedule_kinds.items() %}<option value="{{ k }}" {{ 'selected' if d.schedule_kind == k }}>{{ label }}</option>{% endfor %}
+          </select></label>
+      </div>
+      <div class="grid gap-x-6 md:grid-cols-3">
+        <label class="field" data-report-when="daily weekly monthly"><span class="field-label">Uhrzeit</span>
+          <input type="time" class="input w-full" name="time" value="{{ '%02d:%02d' | format(d.hour, d.minute) }}"></label>
+        <label class="field" data-report-when="hours"><span class="field-label">alle … Stunden</span>
+          <input type="number" class="input w-full" name="every_hours" min="1" max="168" value="{{ d.every_hours }}"></label>
+        <label class="field" data-report-when="monthly"><span class="field-label">am … Tag des Monats</span>
+          <input type="number" class="input w-full" name="day_of_month" min="1" max="28" value="{{ d.day_of_month }}"></label>
+        <div class="field md:col-span-2" data-report-when="weekly"><span class="field-label">Wochentage</span>
+          <div class="flex flex-wrap gap-1.5">
+            {% for w in weekdays %}<label class="flex cursor-pointer items-center gap-1.5 rounded-field border border-base-300 px-2.5 py-1.5 text-sm">
+              <input type="checkbox" class="checkbox checkbox-xs" name="weekday" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in d.weekdays }}>{{ w }}</label>{% endfor %}
+          </div></div>
+      </div>
+
+      <div class="field"><span class="field-label">Über welche Wege</span>
+        <div class="flex flex-wrap gap-2">
+          {% for key, c in channels.items() %}
+          <label class="flex cursor-pointer items-center gap-2 rounded-field border border-base-300 px-3 py-2 text-sm {{ 'opacity-60' if not c.configured }}">
+            <input type="checkbox" class="checkbox checkbox-sm" name="channel" value="{{ key }}" {{ 'checked' if key in d.channels }}>
+            {{ icon(channel_icon[key], 'size-4 opacity-70') }}{{ c.label }}{% if not c.configured %} <span class="text-xs text-base-content/50">(nicht eingerichtet)</span>{% endif %}</label>
+          {% endfor %}
+        </div>
+        <p class="hint">Pushover nimmt höchstens 1024 Zeichen — längere Meldungen werden dort gekürzt. Home Assistant geht an die dort gewählten Benachrichtigungsdienste.</p>
+      </div>
+
+      <div class="field"><span class="field-label">Inhalte</span>
+        <div class="grid gap-1.5 sm:grid-cols-2">
+          {% for key, (label, text, _b, by_area) in sections.items() %}
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-field border border-base-300 px-3 py-2">
+            <input type="checkbox" class="checkbox checkbox-sm mt-0.5" name="section" value="{{ key }}" {{ 'checked' if key in d.sections }}>
+            <span class="min-w-0 text-sm"><span class="font-medium">{{ label }}</span>
+              <span class="block text-xs text-base-content/55">{{ text }}{{ '' if by_area else ' · gilt immer für alles' }}</span></span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <details class="field rounded-field border border-base-300" {{ 'open' if d.areas }}>
+        <summary class="cursor-pointer px-3 py-2 text-sm">Bereiche: {{ (d.areas | length ~ ' gewählt') if d.areas else 'alle' }}</summary>
+        <div class="border-t border-base-300 px-3 py-2">
+          {% for a in areas %}
+          <label class="toggle-row"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" name="area" value="{{ a.id }}" {{ 'checked' if a.id in d.areas }}>
+            <span class="min-w-0"><span class="font-medium">{{ a.label }}</span>{% if a.sub %} <span class="text-xs text-base-content/50">{{ a.sub }}</span>{% endif %}</span></label>
+          {% else %}<p class="text-sm text-base-content/50">Noch keine Bereiche.</p>{% endfor %}
+          <p class="hint">Keiner gewählt = alles. Gilt für die Abschnitte über Maschinen und Dienste.</p>
+        </div>
+      </details>
+
+      <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="only_issues" {{ 'checked' if d.only_issues }}><span>nur senden, wenn es in den gewählten Inhalten etwas zu tun gibt</span></label>
+      <label class="toggle-row mb-4"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="enabled" {{ 'checked' if d.enabled }}><span>aktiv</span></label>
+      <div class="flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button>
+        <a href="{{ u('/notifications') }}#statusmeldungen" class="btn btn-ghost btn-sm">Abbrechen</a>
+      </div>
+    </div>
+    <div class="min-w-0">
+      <div class="mb-2 flex items-center justify-between text-sm font-medium">Vorschau <span class="text-xs font-normal text-base-content/50" data-report-length></span></div>
+      <pre class="max-h-[44rem] overflow-auto whitespace-pre-wrap rounded-box border border-base-300 bg-base-200/60 p-4 font-mono text-xs leading-relaxed" data-report-preview>{{ preview }}</pre>
+      <p class="hint" data-report-note>So sieht der Text mit dem aktuellen Stand aus.</p>
+    </div>
+  </div>
+</form>
+<script>
+(function () {
+  var form = document.querySelector("[data-report-form]");
+  if (!form) return;
+  var kind = form.querySelector("[data-report-kind]"), box = form.querySelector("[data-report-preview]");
+  var length = form.querySelector("[data-report-length]"), note = form.querySelector("[data-report-note]"), timer, seq = 0;
+  function when() {
+    Array.prototype.forEach.call(form.querySelectorAll("[data-report-when]"), function (el) {
+      el.hidden = el.getAttribute("data-report-when").split(" ").indexOf(kind.value) < 0;
+    });
+  }
+  function refresh() {
+    var mine = ++seq;
+    fetch("{{ u('/notifications/reports/preview') }}", { method: "POST", body: new FormData(form), credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (p) {
+        if (!p || mine !== seq) return;
+        box.textContent = p.text;
+        length.textContent = p.length + " Zeichen" + (p.issues ? " · " + p.issues + " offene Punkte" : "");
+        note.textContent = p.note || "So sieht der Text mit dem aktuellen Stand aus.";
+      }).catch(function () {});
+  }
+  form.addEventListener("change", function () { when(); clearTimeout(timer); timer = setTimeout(refresh, 200); });
+  form.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(refresh, 400); });
+  when();
+})();
+</script>
+{% endif %}
+
+{# --- E-Mail --- #}
+<form method="post" action="{{ u('/notifications/email') }}" class="panel mb-8" id="email">
+  <div class="panel-header"><span class="flex items-center gap-2">{{ icon('mail', 'size-4 text-base-content/60') }}E-Mail (SMTP)</span>
+    <span class="flex gap-1">
+      {% if channels.email.configured %}
+      <button type="submit" formaction="{{ u('/notifications/email/check') }}" class="btn btn-ghost btn-xs" data-progress="SMTP-Server prüfen">{{ icon('activity', 'size-3.5') }}Verbindung prüfen</button>
+      {% endif %}
+    </span></div>
+  <div class="panel-body">
+    <label class="toggle-row mb-4 font-medium"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="email_enabled" {{ 'checked' if values.email_enabled == '1' }}><span>Benachrichtigungen per E-Mail senden</span></label>
+    <div class="grid gap-x-6 md:grid-cols-3">
+      <label class="field"><span class="field-label">SMTP-Server</span>
+        <input type="text" class="input w-full font-mono" name="smtp_host" value="{{ values.smtp_host }}" placeholder="smtp.example.com"></label>
+      <label class="field"><span class="field-label">Verschlüsselung</span>
+        <select class="select w-full" name="smtp_security">
+          {% for k, label in security.items() %}<option value="{{ k }}" {{ 'selected' if values.smtp_security == k }}>{{ label }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span class="field-label">Port</span>
+        <input type="number" class="input w-full font-mono" name="smtp_port" value="{{ values.smtp_port }}" min="1" max="65535"></label>
+      <label class="field"><span class="field-label">Benutzername (optional)</span>
+        <input type="text" class="input w-full font-mono" name="smtp_username" value="{{ values.smtp_username }}" autocomplete="off"></label>
+      <label class="field"><span class="field-label">{{ 'Neues Passwort (leer = unverändert)' if has_password else 'Passwort' }}</span>
+        <input type="password" class="input w-full font-mono" name="smtp_password" autocomplete="new-password" placeholder="{{ '••••••••' if has_password else '' }}">
+        {% if has_password %}<label class="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" class="checkbox checkbox-xs" name="smtp_password_clear">Passwort entfernen</label>{% endif %}</label>
+      <label class="field"><span class="field-label">Absender</span>
+        <input type="text" class="input w-full font-mono" name="email_from" value="{{ values.email_from }}" placeholder="homelab@example.com"></label>
+    </div>
+    <label class="field"><span class="field-label">Empfänger</span>
+      <input type="text" class="input w-full font-mono" name="email_to" value="{{ values.email_to }}" placeholder="ich@example.com, partner@example.com">
+      <span class="hint">Mehrere durch Komma trennen. Das Passwort wird verschlüsselt gespeichert und nie wieder angezeigt.</span></label>
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button>
+  </div>
+</form>
+
+{# --- Verlauf --- #}
+<div class="panel">
+  <div class="panel-header">Zuletzt gesendet <a href="{{ u('/audit') }}" class="link link-hover text-xs font-normal text-base-content/60">ganzes Protokoll</a></div>
+  <ul class="divide-y divide-base-300">
+    {% for r in log %}
+    <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm">
+      <span class="status status-{{ 'error' if 'fehlgeschlagen' in r.event else 'success' }}"></span>
+      <span class="w-36 shrink-0 text-xs text-base-content/60">{{ r.ts | dt }}</span>
+      <span class="font-medium">{{ {'notify': 'E-Mail / Statusmeldung', 'pushover': 'Pushover', 'homeassistant': 'Home Assistant'}[r.category] }}</span>
+      <span class="text-base-content/70">{{ r.event | replace('_', ' ') }}</span>
+      <span class="min-w-0 flex-1 truncate text-xs text-base-content/50">{{ r.detail.statusmeldung or '' }}{{ (' · ' ~ r.detail.fehler) if r.detail.fehler else '' }}</span>
+    </li>
+    {% else %}
+    <li class="px-5 py-6 text-sm text-base-content/55">Noch nichts gesendet.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

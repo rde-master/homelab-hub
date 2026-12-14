@@ -1,0 +1,136 @@
+##lspci
+SYS 0000:00:00.0 0x060000 0x8086 0x4621
+SYS 0000:00:02.0 0x030000 0x8086 0x46a6
+SYS 0000:00:06.0 0x060400 0x8086 0x464d
+SYS 0000:00:06.2 0x060400 0x8086 0x463d
+SYS 0000:00:07.0 0x060400 0x8086 0x466e
+SYS 0000:00:07.2 0x060400 0x8086 0x462f
+SYS 0000:00:0d.0 0x0c0330 0x8086 0x461e
+SYS 0000:00:0d.2 0x0c0340 0x8086 0x463e
+SYS 0000:00:0d.3 0x0c0340 0x8086 0x466d
+SYS 0000:00:14.0 0x0c0330 0x8086 0x51ed
+SYS 0000:00:14.2 0x050000 0x8086 0x51ef
+SYS 0000:00:16.0 0x078000 0x8086 0x51e0
+SYS 0000:00:16.3 0x070002 0x8086 0x51e3
+SYS 0000:00:1c.0 0x060400 0x8086 0x51bb
+SYS 0000:00:1c.4 0x060400 0x8086 0x51bc
+SYS 0000:00:1d.0 0x060400 0x8086 0x51b0
+SYS 0000:00:1d.2 0x060400 0x8086 0x51b2
+SYS 0000:00:1d.3 0x060400 0x8086 0x51b3
+SYS 0000:00:1f.0 0x060100 0x8086 0x5182
+SYS 0000:00:1f.3 0x040300 0x8086 0x51c8
+SYS 0000:00:1f.4 0x0c0500 0x8086 0x51a3
+SYS 0000:00:1f.5 0x0c8000 0x8086 0x51a4
+SYS 0000:01:00.0 0x010802 0x1ed0 0x2283
+SYS 0000:03:00.0 0x020000 0x8086 0x1572
+SYS 0000:03:00.1 0x020000 0x8086 0x1572
+SYS 0000:58:00.0 0x020000 0x8086 0x125c
+SYS 0000:59:00.0 0x010802 0x1344 0x5416
+SYS 0000:5a:00.0 0x010802 0x1344 0x5416
+SYS 0000:5b:00.0 0x020000 0x8086 0x125b
+SYS 0000:5c:00.0 0x028000 0x14c3 0x0616
+##lsusb
+##dmidecode
+# dmidecode 3.6
+Scanning /dev/mem for entry point.
+##nvidia
+##hwmon
+acpitz|hwmon0||27800
+nvme|hwmon1|Composite|31850
+nvme|hwmon1|Sensor 1|46850
+nvme|hwmon2|Composite|47850
+nvme|hwmon2|Sensor 1|47850
+nvme|hwmon3|Composite|46850
+nvme|hwmon3|Sensor 1|46850
+coretemp|hwmon4|Core 8|74000
+coretemp|hwmon4|Core 12|64000
+coretemp|hwmon4|Core 16|66000
+coretemp|hwmon4|Core 17|68000
+coretemp|hwmon4|Package id 0|87000
+coretemp|hwmon4|Core 18|68000
+coretemp|hwmon4|Core 19|68000
+coretemp|hwmon4|Core 20|60000
+coretemp|hwmon4|Core 21|62000
+coretemp|hwmon4|Core 22|62000
+coretemp|hwmon4|Core 23|60000
+coretemp|hwmon4|Core 0|92000
+coretemp|hwmon4|Core 4|60000
+##lsblk
+{
+   "blockdevices": [
+      {
+         "name": "zd0",
+         "model": null,
+         "size": "64G",
+         "type": "disk",
+         "tran": null,
+         "rota": false,
+         "serial": null
+      },{
+         "name": "zd16",
+         "model": null,
+         "size": "100G",
+         "type": "disk",
+         "tran": null,
+         "rota": false,
+         "serial": null
+      },{
+         "name": "zd32",
+         "model": null,
+         "size": "1M",
+         "type": "disk",
+         "tran": null,
+         "rota": false,
+         "serial": null
+      },{
+         "name": "zd48",
+         "model": null,
+         "size": "64G",
+         "type": "disk",
+         "tran": null,
+         "rota": false,
+         "serial": null
+      },{
+         "name": "zd64",
+         "model": null,
+         "size": "16G",
+         "type": "disk",
+         "tran": null,
+         "rota": false,
+         "serial": null
+      },{
+         "name": "zd80",
+         "model": null,
+         "size": "32G",
+         "type": "disk",
+         "tran": null,
+         "rota": false,
+         "serial": null
+      },{
+         "name": "nvme0n1",
+         "model": "Patriot M.2 P300 128GB                  ",
+         "size": "119.2G",
+         "type": "disk",
+         "tran": "nvme",
+         "rota": false,
+         "serial": "XXXX"
+      },{
+         "name": "nvme2n1",
+         "model": "CT1000P3PSSD8                           ",
+         "size": "931.5G",
+         "type": "disk",
+         "tran": "nvme",
+         "rota": false,
+         "serial": "XXXX"
+      },{
+         "name": "nvme1n1",
+         "model": "CT1000P3PSSD8                           ",
+         "size": "931.5G",
+         "type": "disk",
+         "tran": "nvme",
+         "rota": false,
+         "serial": "XXXX"
+      }
+   ]
+}
+##end

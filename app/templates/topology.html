@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Topologie — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Netzwerk-Topologie', 'Von links nach rechts: Proxmox-Node, die Maschinen darauf, die Dienste auf jeder Maschine (über die gemeinsame Ziel-Adresse). Jede Kachel zeigt Update-Stand, Uptime-Kuma-Status und den Switch-Port; sie bietet Bearbeiten, Ansible und Öffnen. „Netzwerk“ zeigt Router, Switches und Access Points aus UniFi mit den angeschlossenen Maschinen. Ziehen verschiebt, Scrollen zoomt; ein Klick auf die Legende filtert.') %}
+  {% if network_enabled %}
+  <div role="tablist" class="tabs tabs-box tabs-sm">
+    <a role="tab" href="{{ u('/topology') }}" class="tab {{ 'tab-active' if view == 'services' }}">Dienste</a>
+    <a role="tab" href="{{ u('/topology?view=network') }}" class="tab {{ 'tab-active' if view == 'network' }}">Netzwerk</a>
+  </div>
+  {% endif %}
+  <form method="post" action="{{ u('/update-status/refresh?next=/topology' ~ ('%3Fview%3Dnetwork' if view == 'network' else '')) }}" data-progress="Updates aktualisieren">
+    <button type="submit" class="btn btn-ghost btn-sm">{{ icon('refresh-cw') }}Updates aktualisieren</button>
+  </form>
+  <button type="button" id="topo-orient" class="btn btn-sm" aria-pressed="false" title="Ausrichtung umschalten: Vertikal = von links nach rechts, Horizontal = von oben nach unten">{{ icon('waypoints') }}Ausrichtung: <span class="topo-orient-label">Vertikal</span></button>
+  <button type="button" id="topo-fit" class="btn btn-sm">{{ icon('maximize') }}Ansicht zurücksetzen</button>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+<div id="topology-notes"></div>
+
+<div class="panel relative overflow-hidden" id="topology-panel">
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-base-300 px-4 py-2.5 text-xs text-base-content/70">
+    <button type="button" class="topo-legend-item" data-group="kind" data-filter="proxmox" aria-pressed="false"><span class="topo-legend-dot" style="background:#a855f7"></span>Proxmox-Node<span class="topo-legend-count"></span></button>
+    <button type="button" class="topo-legend-item" data-group="kind" data-filter="host" aria-pressed="false"><span class="topo-legend-dot" style="background:#6366f1"></span>Maschine<span class="topo-legend-count"></span></button>
+    <button type="button" class="topo-legend-item" data-group="kind" data-filter="service" aria-pressed="false"><span class="topo-legend-dot" style="background:#10b981"></span>Dienst<span class="topo-legend-count"></span></button>
+    <button type="button" class="topo-legend-item" data-group="prop" data-filter="external" aria-pressed="false"><span class="topo-legend-dot" style="background:#06b6d4"></span>Extern<span class="topo-legend-count"></span></button>
+    {% if network_enabled %}<button type="button" class="topo-legend-item" data-group="kind" data-filter="network" aria-pressed="false"><span class="topo-legend-dot" style="background:#0ea5e9"></span>Netzwerkgerät<span class="topo-legend-count"></span></button>{% endif %}
+    <button type="button" class="topo-legend-item" data-group="kind" data-filter="unmanaged" aria-pressed="false"><span class="topo-legend-dot" style="background:#94a3b8"></span>Nicht verwaltet<span class="topo-legend-count"></span></button>
+    <button type="button" class="topo-legend-item" data-group="prop" data-filter="disabled" aria-pressed="false"><span class="topo-legend-dot topo-legend-dashed"></span>Deaktiviert<span class="topo-legend-count"></span></button>
+    <span class="border-l border-base-300 pl-3"><button type="button" class="topo-legend-item" data-group="status" data-filter="updates" aria-pressed="false"><span class="topo-chip topo-chip-warning"><span class="topo-chip-dot"></span>Updates</span><span class="topo-legend-count"></span></button></span>
+    {% if kuma_enabled %}
+    <button type="button" class="topo-legend-item" data-group="status" data-filter="kuma-up" aria-pressed="false"><span class="topo-chip topo-chip-success"><span class="topo-chip-dot"></span>Kuma: online</span><span class="topo-legend-count"></span></button>
+    <button type="button" class="topo-legend-item" data-group="status" data-filter="kuma-down" aria-pressed="false"><span class="topo-chip topo-chip-error"><span class="topo-chip-dot"></span>Kuma: offline</span><span class="topo-legend-count"></span></button>
+    {% endif %}
+    {% if view == 'network' %}
+    <span class="topo-speed-legend border-l border-base-300 pl-3">Verbindung:
+      <span class="topo-speed-swatch" style="background:#f59e0b"></span>100 M
+      <span class="topo-speed-swatch" style="background:#22c55e"></span>1 G
+      <span class="topo-speed-swatch" style="background:#06b6d4"></span>2,5 G
+      <span class="topo-speed-swatch" style="background:#3b82f6"></span>5 G
+      <span class="topo-speed-swatch" style="background:#a855f7"></span>10 G
+    </span>
+    {% endif %}
+    <button type="button" id="topo-filter-reset" class="btn btn-ghost btn-xs hidden">{{ icon('x', 'size-3.5') }}Filter zurücksetzen</button>
+  </div>
+  <div id="topology-viewport"
+       data-api-url="{{ u('/topology/data?view=' ~ view) }}"
+       data-view="{{ view }}"
+       data-entry-url-base="{{ u('/entries/') }}"
+       data-ansible-url-base="{{ u('/ansible/run?host=') }}"
+       data-kuma="{{ 1 if kuma_enabled else 0 }}"
+       style="height: calc(100vh - 300px); min-height: 460px;">
+    <div id="topology-world"></div>
+  </div>
+</div>
+<div id="topology-empty" class="hidden">
+  {% call ui.alert('info') %}Noch keine Einträge vorhanden — leg unter „Übersicht“ einen Dienst oder eine Maschine an.{% endcall %}
+</div>
+
+<template id="ico-pencil">{{ icon('pencil', 'size-3.5') }}</template>
+<template id="ico-play">{{ icon('play', 'size-3.5') }}</template>
+<template id="ico-external-link">{{ icon('external-link', 'size-3.5') }}</template>
+<template id="ico-server">{{ icon('server', 'size-4') }}</template>
+<template id="ico-globe">{{ icon('globe', 'size-4') }}</template>
+<template id="ico-wifi">{{ icon('wifi', 'size-4') }}</template>
+<template id="ico-waypoints">{{ icon('waypoints', 'size-4') }}</template>
+<template id="ico-network">{{ icon('network', 'size-4') }}</template>
+
+<script src="{{ asset('topology.js') }}"></script>
+{% endblock %}

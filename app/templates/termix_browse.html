@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ connection.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(connection.label, 'Vergleicht Homelab Hubs eigene Maschinen-Einträge (Typ „Host“) gegen die dort angelegten SSH-Hosts — anhand von Domainname/IP. Kein automatischer Abgleich, keine Speicherung: die Prüfung läuft bei jedem Aufruf neu.', sub=connection.url) %}
+  <a href="{{ u('/termix/' ~ connection.id ~ '/browse') }}" class="btn btn-sm" data-progress="Termix neu einlesen">{{ icon('refresh-cw') }}Aktualisieren</a>
+  <a href="{{ u('/termix/' ~ connection.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Verbindung bearbeiten</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+<div class="panel">
+  <div class="border-b border-base-300 p-3 sm:px-5">{{ ui.filter('#termix-compare-table') }}</div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="termix-compare-table">
+      <thead>
+        <tr><th>Name</th><th>IP</th><th data-no-sort>Status</th><th data-no-sort class="text-end">Aktion</th></tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="font-medium">{{ row.entry.name }}</td>
+          <td class="font-mono text-xs">{{ row.entry.target_address }}</td>
+          <td>
+            {% if row.status == 'domain' %}{{ ui.dot_badge('mit Domainnamen hinterlegt', 'success') }}
+            {% elif row.status == 'ip' %}{{ ui.dot_badge('mit IP hinterlegt', 'warning') }}
+            {% else %}{{ ui.dot_badge('nicht angelegt', 'neutral') }}{% endif %}
+          </td>
+          <td class="text-end">
+            {% if row.status == 'ip' %}
+            <form method="post" action="{{ u('/termix/' ~ connection.id ~ '/fix-ip') }}" class="inline">
+              <input type="hidden" name="entry_id" value="{{ row.entry.id }}">
+              <input type="hidden" name="host_id" value="{{ row.host.id }}">
+              <button type="submit" class="btn btn-warning btn-soft btn-xs" title="Von {{ row.host.ip }} auf {{ row.entry.name }} umstellen">
+                {{ icon('refresh-cw', 'size-3.5') }}Auf Domainnamen umstellen
+              </button>
+            </form>
+            {% elif row.status == 'missing' %}
+            <a class="btn btn-primary btn-soft btn-xs" href="{{ u('/termix/' ~ connection.id ~ '/create?entry_id=' ~ row.entry.id) }}">{{ icon('plus', 'size-3.5') }}Anlegen</a>
+            {% else %}
+            <span class="text-base-content/30">—</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty-row">Keine Maschinen-Einträge (Typ „Host“) vorhanden.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

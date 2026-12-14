@@ -1,0 +1,32 @@
+# Eingebautes Playbook von Homelab Hub: aktualisiert eine Pi-hole-Installation
+# (Core, Web, FTL) mit `pihole -up`. Nur für Installationen direkt auf dem
+# System oder in einem LXC — ein Docker-Container wird über ein neues Image
+# aktualisiert, nicht von innen.
+- name: Pi-hole aktualisieren
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Pi-hole-Version vorher
+      ansible.builtin.command: pihole -v
+      register: before
+      changed_when: false
+
+    - name: pihole -up
+      ansible.builtin.command: pihole -up
+      register: update
+      changed_when: "'up to date' not in update.stdout"
+      environment:
+        PIHOLE_SKIP_OS_CHECK: "true"
+
+    - name: Pi-hole-Version nachher
+      ansible.builtin.command: pihole -v
+      register: after
+      changed_when: false
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg:
+          - "vorher: {{ before.stdout_lines | join(' | ') }}"
+          - "nachher: {{ after.stdout_lines | join(' | ') }}"
+          - "{{ update.stdout_lines | last | default('') }}"

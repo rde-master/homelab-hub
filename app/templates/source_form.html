@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Quelle bearbeiten' if source else (kind_label ~ '-Quelle anlegen') }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Quelle bearbeiten' if source else (kind_label ~ '-Quelle anlegen'), sub=source.url if source else None) }}
+{{ ui.flash(msg, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/sources/' ~ source.id) if source else u('/sources/' ~ kind ~ '/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="kind">Art</label>
+        <input type="text" class="input w-full" id="kind" value="{{ kind_label }}" disabled>
+      </div>
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ source.label if source else '' }}" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="url">Adresse</label>
+      <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ source.url if source else '' }}"
+             placeholder="{{ 'https://10.0.0.5:8006' if kind == 'proxmox' else 'https://192.168.1.1' }}" required>
+      <p class="hint">
+        {% if kind == 'proxmox' %}
+        Adresse des Proxmox-Hosts, z.B. <code>https://10.0.0.5:8006</code>.
+        {% else %}
+        Adresse des Controllers bzw. UniFi-OS-Geräts, z.B. <code>https://192.168.1.1</code>
+        (UDM/UDM Pro) oder <code>https://192.168.1.10:8443</code> (eigenständiger Controller).
+        {% endif %}
+      </p>
+    </div>
+
+    {% if kind == 'proxmox' %}
+    <div class="field">
+      <label class="field-label" for="username">Benutzername</label>
+      <input type="text" class="input w-full font-mono" id="username" name="username" value="{{ source.username if source else '' }}">
+      <p class="hint">
+        API-Token-ID im Format <code>user@realm!tokenname</code>, z.B. <code>homelab-hub@pve!lesen</code>.
+        Der Token braucht mindestens die Rolle <code>PVEAuditor</code> auf <code>/</code> —
+        ohne passende Rechte liefert Proxmox bei den Container-/VM-Listen still eine
+        leere Liste statt eines Fehlers, das sieht dann wie „keine Objekte“ aus. Alternativ
+        beim Anlegen des Tokens „Privilege Separation“ deaktivieren.
+        Für die Backup-Überwachung zusätzlich <code>Datastore.AllocateSpace</code> und <code>VM.Backup</code> —
+        sonst blendet Proxmox die Sicherungen aus.
+      </p>
+      <details class="mt-1 text-sm" id="rechte" {{ 'open' if error and 'fehlen Rechte' in error }}>
+        <summary class="cursor-pointer text-base-content/70 hover:text-primary">Befehle für die Rechte (zum Kopieren)</summary>
+        <div class="mt-2 space-y-2">
+          <p class="hint">Auf dem Proxmox-Host als root ausführen{% if not source or '!' not in (source.username or '') %} — <code>user@realm!tokenname</code> durch die Token-ID ersetzen (nach dem Speichern steht sie hier schon drin){% endif %}.</p>
+          {% for c in backup_grant_commands(source) %}{{ ui.copy(c.command, c.label, c.note) }}{% endfor %}
+        </div>
+      </details>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="secret">{{ 'Neues Token (leer = unverändert)' if source else 'API-Token' }}</label>
+      <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if source else '' }}" {{ 'required' if not source }}>
+      <p class="hint">Das Token-Secret (UUID) aus Proxmox.</p>
+    </div>
+    {% else %}
+    <div class="field">
+      <label class="field-label" for="secret">{{ 'Neuer API-Key (leer = unverändert)' if source else 'API-Key' }}</label>
+      <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if source else '' }}" {{ 'required' if not source }}>
+      <p class="hint">
+        Offizielle, lokale Network-Integration-API — kein Benutzername/Passwort. Der Key
+        wird in der UniFi-Network-Oberfläche unter Einstellungen → Control-Plane →
+        Integrationen erzeugt (setzt ein UniFi-OS-Gerät mit Network-Anwendung ab
+        Version 8 voraus).
+      </p>
+    </div>
+    {% endif %}
+
+    <div class="field">
+      <label class="toggle-row">
+        <input type="checkbox" class="toggle toggle-primary toggle-sm" id="verify_tls" name="verify_tls" {{ 'checked' if source and source.verify_tls }}>
+        <span>TLS-Zertifikat prüfen</span>
+      </label>
+      <p class="hint">
+        Vorgabe: aus. Proxmox und UniFi laufen in der Praxis fast immer mit
+        selbstsigniertem Zertifikat auf der Management-Adresse. Nur einschalten,
+        wenn tatsächlich ein gültiges Zertifikat vorliegt.
+      </p>
+    </div>
+
+    {% if source %}
+    <label class="toggle-row mb-5">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if source.enabled }}>
+      <span>aktiv</span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/sources/' ~ kind) }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if source %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <a href="{{ u('/sources/' ~ source.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-sm w-full justify-start">{{ icon('search') }}Durchsuchen</a>
+      <form method="post" action="{{ u('/sources/' ~ source.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}Erreichbarkeit prüfen</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/sources/' ~ source.id ~ '/delete') }}"
+            onsubmit="return confirm('Quelle wirklich löschen?')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

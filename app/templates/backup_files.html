@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Datei-Backup — Homelab Hub{% endblock %}
+{% macro status_badge(run) -%}
+{% if run %}<a href="{{ u('/backup/runs/' ~ run.id) }}" title="{{ run.error or '' }}">{{ ui.dot_badge(labels.get(run.status, run.status), variants.get(run.status, 'neutral')) }}</a>{% endif %}
+{%- endmacro %}
+{% block content %}
+{% call ui.header('Datei-Backup', 'Ordner der Maschinen regelmäßig auf ein Netzwerk-Share (SMB oder NFS) spiegeln — es wird nur kopiert, was sich geändert hat. Überschriebene und gelöschte Dateien bleiben in Versionsordnern, jeder Lauf hat ein vollständiges Log.') %}
+  <a href="{{ u('/backup/history?art=file') }}" class="btn btn-ghost btn-sm">{{ icon('history') }}Historie</a>
+  <a href="{{ u('/backup/files/shares/new') }}" class="btn btn-sm">{{ icon('hard-drive') }}Share</a>
+  <a href="{{ u('/backup/files/jobs/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Job</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% if not rclone %}
+{% call ui.alert('warning', 'rclone fehlt') %}
+  Das Datei-Backup läuft mit <a class="link" href="https://rclone.org" target="_blank" rel="noopener">rclone</a>. Im Docker-Image ist es enthalten —
+  hier wurde es nicht gefunden. Image neu bauen oder die Umgebungsvariable <code>RCLONE_BIN</code> auf das Programm setzen.
+{% endcall %}
+{% endif %}
+{% if not has_credentials %}
+{% call ui.alert('info', 'Zugangsdaten fehlen') %}
+  Gelesen wird per SFTP mit den Zugangsdaten aus Ansible — zuerst unter <a href="{{ u('/ansible/credentials/new') }}" class="link">Ansible → Zugangsdaten</a> welche anlegen.
+{% endcall %}
+{% endif %}
+
+{# --- Jobs --- #}
+<div class="mb-8" id="jobs">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">Jobs <span class="badge badge-ghost badge-sm">{{ jobs | length }}</span></h2>
+  {% call ui.tiles(wide=true) %}
+    {% for j in jobs %}
+    {% set last = j.running or j.last %}
+    {% set state %}{% if j.running %}{{ status_badge(j.running) }}{% elif not j.enabled %}{{ ui.dot_badge('pausiert', 'neutral') }}{% elif j.last %}{{ status_badge(j.last) }}{% else %}{{ ui.dot_badge('noch nie gelaufen', 'info') }}{% endif %}{% endset %}
+    {% set paths %}<span class="font-mono text-xs">{{ j.paths | join(', ') }}</span>{% endset %}
+    {% set result %}{% if j.last %}{{ summary_text(j.last.summary or {}, j.last.dry_run) }}<span class="text-base-content/50"> · {{ j.last.finished_at | dt if j.last.finished_at else 'läuft' }}{% if j.last.finished_at %} · {{ duration(j.last) }}{% endif %}</span>{% else %}—{% endif %}{% endset %}
+    {% call ui.tile(j.name, href='/backup/files/jobs/' ~ j.id ~ '/edit', ic='folder',
+                    tone='error' if j.last and j.last.status == 'failed' else ('warning' if j.last and j.last.status == 'partial' else ('primary' if j.enabled else 'neutral')),
+                    sub=(j.entry.name if j.entry else 'Maschine fehlt') ~ ' → ' ~ (j.share.label if j.share else 'Share fehlt') ~ (' / ' ~ j.target_dir if j.target_dir else ''),
+                    state=state,
+                    facts=[('Pfade', paths), ('Zeitplan', j.cron or 'nur von Hand'),
+                           ('Nächster Lauf', (j.next_run.strftime('%d.%m.%Y, %H:%M') if j.next_run else '—')),
+                           ('Versionen', (j.keep_days ~ ' Tage') if j.keep_days else 'für immer'),
+                           ('Letzter Lauf', result)]) %}
+      {% if j.running %}
+      <a href="{{ u('/backup/runs/' ~ j.running.id) }}" class="btn btn-info btn-soft btn-xs">{{ icon('activity', 'size-3.5') }}läuft — Log ansehen</a>
+      {% else %}
+      <form method="post" action="{{ u('/backup/files/jobs/' ~ j.id ~ '/run') }}" onsubmit="return confirm('Job „{{ j.name }}“ jetzt ausführen?')">
+        <button type="submit" class="btn btn-primary btn-soft btn-xs">{{ icon('play', 'size-3.5') }}jetzt sichern</button>
+      </form>
+      <form method="post" action="{{ u('/backup/files/jobs/' ~ j.id ~ '/run') }}">
+        <input type="hidden" name="dry_run" value="1">
+        <button type="submit" class="btn btn-ghost btn-xs" title="Zeigt, was kopiert und gelöscht würde — ohne etwas zu schreiben">{{ icon('search', 'size-3.5') }}Probelauf</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ u('/backup/files/jobs/' ~ j.id ~ '/test') }}" data-progress="Verbindung prüfen">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('shield-check', 'size-3.5') }}Quelle testen</button>
+      </form>
+      <a href="{{ u('/backup/history?art=file') }}" class="btn btn-ghost btn-xs">{{ icon('history', 'size-3.5') }}Läufe</a>
+    {% endcall %}
+    {% endfor %}
+  {% endcall %}
+  {% if not jobs %}
+  {% call ui.tile_empty('Noch kein Job. Ein Job spiegelt Ordner einer Maschine nach Zeitplan auf ein Share.', 'folder') %}
+    {% if shares %}<a href="{{ u('/backup/files/jobs/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Job anlegen</a>
+    {% else %}<a href="{{ u('/backup/files/shares/new') }}" class="btn btn-primary btn-sm">{{ icon('hard-drive') }}Zuerst ein Share anlegen</a>{% endif %}
+  {% endcall %}
+  {% endif %}
+</div>
+
+{# --- Shares --- #}
+<div class="mb-8" id="shares">
+  <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold">Netzwerk-Shares <span class="badge badge-ghost badge-sm">{{ shares | length }}</span></h2>
+  {% call ui.tiles() %}
+    {% for s in shares %}
+    {% call ui.tile(s.label, href='/backup/files/shares/' ~ s.id ~ '/edit', ic='hard-drive', tone='info',
+                    sub=s.kind | upper,
+                    facts=[('Ort', s.host and (('//' ~ s.host ~ '/' ~ s.share) if s.kind == 'smb' else (s.host ~ ':' ~ s.share)) or s.share),
+                           ('Im Container', s.local_path if s.kind == 'nfs' else None),
+                           ('Basisordner', s.base_dir or '—'), ('Benutzer', s.username if s.kind == 'smb' else None)]) %}
+      <form method="post" action="{{ u('/backup/files/shares/' ~ s.id ~ '/test') }}" data-progress="Share prüfen">
+        <button type="submit" class="btn btn-ghost btn-xs">{{ icon('shield-check', 'size-3.5') }}testen</button>
+      </form>
+      <a href="{{ u('/backup/files/shares/' ~ s.id ~ '/edit') }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+      <form method="post" action="{{ u('/backup/files/shares/' ~ s.id ~ '/delete') }}" onsubmit="return confirm('Share „{{ s.label }}“ aus dem Hub entfernen? Die Dateien darauf bleiben.')">
+        <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}löschen</button>
+      </form>
+    {% endcall %}
+    {% endfor %}
+  {% endcall %}
+  {% if not shares %}
+  {% call ui.tile_empty('Noch kein Share. SMB schreibt rclone direkt, NFS wird von Docker in den Container gehängt.', 'hard-drive') %}
+    <a href="{{ u('/backup/files/shares/new?kind=smb') }}" class="btn btn-primary btn-sm">SMB-Share</a>
+    <a href="{{ u('/backup/files/shares/new?kind=nfs') }}" class="btn btn-sm">NFS-Share</a>
+  {% endcall %}
+  {% endif %}
+</div>
+
+{# --- Letzte Läufe --- #}
+<div class="panel mb-6">
+  <div class="panel-header flex items-center justify-between">
+    <span>Letzte Läufe</span>
+    <a href="{{ u('/backup/history?art=file') }}" class="link text-xs font-normal">ganze Historie</a>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Start</th><th>Job</th><th>Maschine → Share</th><th>Ergebnis</th><th>Dauer</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td class="whitespace-nowrap text-sm"><a class="link" href="{{ u('/backup/runs/' ~ r.id) }}">{{ r.created_at | dt }}</a>
+            <div class="text-xs text-base-content/50">{{ 'Zeitplan' if r.trigger == 'schedule' else (r.actor or 'von Hand') }}{{ ' · Probelauf' if r.dry_run }}</div></td>
+          <td>{{ r.label }}</td>
+          <td class="text-sm">{{ r.target or '' }}</td>
+          <td class="text-sm">{{ summary_text(r.summary or {}, r.dry_run) if r.summary else (r.error or '—') }}</td>
+          <td class="whitespace-nowrap text-sm tabular-nums">{{ duration(r) }}</td>
+          <td>{{ status_badge(r) }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty-row">Noch keine Läufe.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">So funktioniert es</div>
+  <div class="p-4 text-sm leading-relaxed text-base-content/70">
+    <p class="mb-2"><b>rclone</b> läuft im Hub, liest per <b>SFTP</b> von der Maschine (Ansible-Zugangsdaten, auf der Maschine wird nichts installiert)
+      und vergleicht Größe und Änderungszeit: nur Neues und Geändertes wird übertragen.</p>
+    <p class="mb-2">Auf dem Share liegt je Job <code>&lt;Zielordner&gt;/current/…</code> mit dem aktuellen Stand und <code>&lt;Zielordner&gt;/versions/&lt;Datum&gt;/…</code>
+      mit allem, was ein Lauf überschrieben oder gelöscht hat. Alte Versionsordner räumt der Lauf nach der eingestellten Zahl Tage ab.</p>
+    <p>Fehlgeschlagene Läufe stehen unter <a class="link" href="{{ u('/attention') }}">Handlungsbedarf</a> und kommen als Benachrichtigung „Sicherungslauf fehlgeschlagen“ —
+      einstellbar unter <a class="link" href="{{ u('/notifications') }}">Benachrichtigungen</a>.</p>
+  </div>
+</div>
+{% endblock %}

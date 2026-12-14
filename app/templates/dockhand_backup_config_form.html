@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% set editing = config.id %}
+{% block title %}{{ 'Sicherung bearbeiten' if editing else 'Sicherung anlegen' }} — Dockhand-Backup — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header(('Sicherung „' ~ config.target ~ '“ bearbeiten') if editing else 'Sicherung anlegen', 'In Dockhand: was gesichert wird und wie viele Snapshots bleiben. Im Hub: wann.', sub=connection.label) }}
+{{ ui.flash(None, error) }}
+{% if not destinations %}
+{% call ui.alert('info') %}Zuerst ein <a class="link" href="{{ u('/backup/dockhand/' ~ connection.id ~ '/destinations/new') }}">Ziel</a> anlegen.{% endcall %}
+{% endif %}
+<form method="post" action="{{ u('/backup/dockhand/' ~ connection.id ~ '/configs') }}" class="panel panel-body max-w-4xl">
+  <input type="hidden" name="id" value="{{ config.id or '' }}">
+  <input type="hidden" name="label" value="{{ config.target }}">
+  {% if editing %}
+  <p class="mb-4 text-sm">{{ 'Stack' if config.type == 'stack' else 'Container' }} <b>{{ config.target }}</b>
+    <span class="text-base-content/50">— Ziel-Container und Art lassen sich in Dockhand nachträglich nicht ändern.</span></p>
+  {% else %}
+  <div class="form-grid">
+    <div class="field"><span class="field-label">Art</span>
+      <div class="flex gap-4 pt-2">
+        <label class="flex items-center gap-2 text-sm"><input type="radio" class="radio radio-sm" name="type" value="stack" {{ 'checked' if config.type == 'stack' }}>Stack (Compose-Projekt)</label>
+        <label class="flex items-center gap-2 text-sm"><input type="radio" class="radio radio-sm" name="type" value="container" {{ 'checked' if config.type != 'stack' }}>einzelner Container</label>
+      </div></div>
+    <label class="field"><span class="field-label">Umgebung</span>
+      <select class="select w-full" name="environment_id" required>
+        <option value="">— wählen —</option>
+        {% for e in environments %}<option value="{{ e.id }}" {{ 'selected' if config.environment_id == e.id }}>{{ e.name }}</option>{% endfor %}
+      </select></label>
+    <label class="field md:col-span-2"><span class="field-label">Stack bzw. Container</span>
+      <input type="text" class="input w-full" name="target" list="dockhand-targets" required value="{{ config.target if config.target != '?' else '' }}" placeholder="Name wie in Dockhand">
+      <datalist id="dockhand-targets">
+        {% for e in targets %}{% for s in e.stacks %}<option value="{{ s }}">Stack · {{ e.name }}</option>{% endfor %}{% for ct in e.containers %}<option value="{{ ct }}">Container · {{ e.name }}</option>{% endfor %}{% endfor %}
+      </datalist>
+      <span class="hint">Vorschläge aus Dockhand; der Name muss in der gewählten Umgebung existieren.</span></label>
+  </div>
+  {% endif %}
+
+  <div class="form-grid">
+    <label class="field"><span class="field-label">Ziel</span>
+      <select class="select w-full" name="destination_id" required>
+        <option value="">— wählen —</option>
+        {% for d in destinations %}<option value="{{ d.id }}" {{ 'selected' if config.destination_id == d.id }}>{{ d.name }} ({{ d.repository }})</option>{% endfor %}
+      </select></label>
+    <label class="field"><span class="field-label">Volumes <span class="text-xs font-normal text-base-content/50">(Komma-getrennt, leer = alle)</span></span>
+      <input type="text" class="input w-full font-mono" name="volumes" value="{{ '' if config.all_volumes else config.volumes | join(', ') }}"></label>
+  </div>
+  <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="all_volumes" {{ 'checked' if config.all_volumes }}><span>alle Volumes sichern</span></label>
+  <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="stop_before" {{ 'checked' if config.stop_before }}><span>Container vor der Sicherung stoppen (konsistente Datenbanken, kurze Unterbrechung)</span></label>
+  <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="enabled" {{ 'checked' if config.enabled }}><span>in Dockhand aktiv</span></label>
+
+  <fieldset class="mt-4 rounded-box border border-base-300 p-4">
+    <legend class="px-1 text-xs font-semibold">Aufbewahrung (Snapshots behalten)</legend>
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+      {% for key, label in retention_keys %}
+      <label class="field mb-0"><span class="field-label">{{ label }}</span>
+        <input type="number" class="input input-sm w-full" name="{{ key }}" min="0" max="1000" value="{{ config.retention.get(key) or '' }}"></label>
+      {% endfor %}
+    </div>
+    <p class="hint">Leer oder 0 = diese Regel nicht verwenden. Dockhand wendet sie nach jeder Sicherung an.</p>
+  </fieldset>
+
+  <fieldset class="mt-4 rounded-box border border-primary/30 p-4">
+    <legend class="px-1 text-xs font-semibold">Zeitplan im Hub</legend>
+    <div class="field mb-2">
+      <label class="field-label" for="cron">Cron (Minute Stunde Tag Monat Wochentag)</label>
+      <input type="text" class="input w-full font-mono" id="cron" name="cron" value="{{ config.hub.cron if config.hub else '' }}" placeholder="leer = nur von Hand">
+      <p class="hint">{% for expr, name in presets %}<a href="#" class="link" onclick="document.getElementById('cron').value='{{ expr }}'; return false;">{{ name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+    </div>
+    <label class="toggle-row"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="hub_enabled" {{ 'checked' if not config.hub or config.hub.enabled }}><span>Zeitplan aktiv</span></label>
+  </fieldset>
+
+  <label class="field mt-4"><span class="field-label">Tags <span class="text-xs font-normal text-base-content/50">(optional, Komma-getrennt)</span></span>
+    <input type="text" class="input w-full" name="tags" value="{{ config.tags | join(', ') if config.tags is iterable and config.tags is not string else '' }}"></label>
+
+  <div class="form-actions mt-5">
+    <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+    <a href="{{ u('/backup/dockhand/' ~ connection.id) }}" class="btn btn-ghost">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

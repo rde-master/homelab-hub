@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Zeitplan bearbeiten' if schedule else 'Zeitplan anlegen' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Zeitplan bearbeiten' if schedule else 'Zeitplan anlegen') }}
+{{ ui.flash(None, error) }}
+{% if not repos or not credentials %}
+  {% call ui.alert('info') %}Zuerst eine <a href="{{ u('/ansible/repos/new') }}" class="link">Playbook-Quelle</a> und <a href="{{ u('/ansible/credentials/new') }}" class="link">Zugangsdaten</a> anlegen.{% endcall %}
+{% else %}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/ansible/schedules/' ~ schedule.id) if schedule else u('/ansible/schedules/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ label }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="cron">Zeitplan (Cron: Minute Stunde Tag Monat Wochentag)</label>
+        <input type="text" class="input w-full font-mono" id="cron" name="cron" value="{{ cron }}" required list="cron-presets">
+        <datalist id="cron-presets">{% for name, expr in cron_presets %}<option value="{{ expr }}">{{ name }}</option>{% endfor %}</datalist>
+        <p class="hint">{% for name, expr in cron_presets %}<a href="#" class="link" onclick="document.getElementById('cron').value='{{ expr }}'; return false;">{{ name }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+      </div>
+    </div>
+    {% set repo_switch_url = u('/ansible/schedules/' ~ (schedule.id if schedule else 'new') ~ '?repo=__') %}
+    {% include "_ansible_job_fields.html" %}
+    <label class="toggle-row mt-4">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="check_mode" {{ 'checked' if check_mode }}>
+      <span>Prüfmodus (<code>--check --diff</code>) — nichts wird verändert</span>
+    </label>
+    {% if schedule %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="enabled" {{ 'checked' if enabled }}><span>aktiv</span>
+    </label>
+    {% endif %}
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/ansible/schedules') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+  {% if schedule %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="p-4">
+      <form method="post" action="{{ u('/ansible/schedules/' ~ schedule.id ~ '/delete') }}" onsubmit="return confirm('Zeitplan wirklich löschen?')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,42 @@
+{# Reiter „Termix“: SSH-Host der Maschine anlegen oder auf den Domainnamen umstellen. #}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="hint mt-0 max-w-2xl">
+    Termix-Hosts werden über ihre Adresse zugeordnet. Empfohlen ist der Domainname
+    <code>{{ entry.name }}</code> statt der IP — er übersteht einen IP-Wechsel.
+  </p>
+  <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu laden</button>
+</div>
+
+{% for row in connections %}
+{% set c = row.connection %}
+<section class="subsection">
+  <h2 class="subsection-title">
+    {{ icon('square-terminal', 'size-4 text-base-content/60') }}{{ c.label }}
+    <a href="{{ u('/termix/' ~ c.id ~ '/browse') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Vergleich aller Maschinen</a>
+  </h2>
+  {% if row.error %}
+    {% call ui.alert('warning', 'Termix nicht abrufbar') %}{{ row.error }}{% endcall %}
+  {% else %}
+  <div class="flex flex-wrap items-center gap-3 text-sm">
+    {% if row.status == 'domain' %}
+      {{ ui.dot_badge('mit Domainnamen hinterlegt', 'success') }}
+      <span class="font-medium">{{ row.host.name }}</span><span class="font-mono text-xs text-base-content/60">{{ row.host.ip }}:{{ row.host.port or 22 }}</span>
+    {% elif row.status == 'ip' %}
+      {{ ui.dot_badge('mit IP hinterlegt', 'warning') }}
+      <span class="font-medium">{{ row.host.name }}</span><span class="font-mono text-xs text-base-content/60">{{ row.host.ip }}:{{ row.host.port or 22 }}</span>
+      <form method="post" action="{{ u('/termix/' ~ c.id ~ '/fix-ip') }}" class="ml-auto">
+        <input type="hidden" name="entry_tab" value="termix">
+        <input type="hidden" name="entry_id" value="{{ entry.id }}">
+        <input type="hidden" name="host_id" value="{{ row.host.id }}">
+        <button type="submit" class="btn btn-warning btn-soft btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Auf {{ entry.name }} umstellen</button>
+      </form>
+    {% else %}
+      {{ ui.dot_badge('nicht angelegt', 'neutral') }}
+      <a class="btn btn-primary btn-soft btn-xs ml-auto" href="{{ u('/termix/' ~ c.id ~ '/create?entry_id=' ~ entry.id ~ '&entry_tab=termix') }}">{{ icon('plus', 'size-3.5') }}In Termix anlegen</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% else %}
+<p class="hint">Keine aktive Termix-Verbindung — unter <a class="link" href="{{ u('/termix') }}">Termix</a> eine anlegen.</p>
+{% endfor %}

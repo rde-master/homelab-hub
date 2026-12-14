@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ kind_label }} — Quellen — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  {% if kind == 'proxmox' %}
+  Beliebig viele Proxmox-Hosts, aus deren LXC-Containern und VMs sich Name
+  und IP-Adresse für neue Maschinen-Einträge übernehmen lassen.
+  {% else %}
+  UniFi-Controller, aus deren aktuell verbundenen Clients sich Name,
+  IP- und MAC-Adresse für neue Maschinen-Einträge übernehmen lassen.
+  {% endif %}
+  Rein lesend, kein automatischer Abgleich — nur eine Übersicht mit
+  „Aktualisieren“ und Übernahme per Klick.
+{% endset %}
+{% call ui.header(kind_label, lead) %}
+  <a href="{{ u('/sources/' ~ kind ~ '/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}{{ kind_label }}-Quelle anlegen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if kpis %}{{ ui.kpis(kpis) }}{% endif %}
+
+{% call ui.tiles() %}
+  {% for s in sources %}
+  {% call ui.tile(s.label, href='/sources/' ~ s.id ~ '/browse', ic='server' if kind == 'proxmox' else 'wifi',
+                  tone='secondary', sub=s.url, enabled=s.enabled,
+                  facts=[('TLS-Prüfung', ui.yesno(s.verify_tls))]) %}
+    <a href="{{ u('/sources/' ~ s.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('search', 'size-3.5') }}Durchsuchen</a>
+    <a href="{{ u('/sources/' ~ s.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not sources %}
+{% call ui.tile_empty('Noch keine ' ~ kind_label ~ '-Quelle angelegt.', 'server' if kind == 'proxmox' else 'wifi') %}{% endcall %}
+{% endif %}
+{% endblock %}

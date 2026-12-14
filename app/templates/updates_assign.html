@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Zuordnung — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Systeme aus dem Update Dashboard und Docker-Umgebungen aus Dockhand, die zu keiner Maschine im Hub gehören.
+  Ihre Updates erscheinen erst auf Übersicht und Liste, wenn sie zugeordnet sind: als neue Maschine anlegen oder
+  mit einer vorhandenen verknüpfen.
+{% endset %}
+{% call ui.header('Zuordnung', lead) %}
+  <a href="{{ u('/list') }}" class="btn btn-sm">{{ icon('list') }}Liste</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% for e in updates.errors %}{% call ui.alert('warning', 'Update-Stand nicht abrufbar') %}{{ e }} — angezeigt wird der letzte bekannte Stand.{% endcall %}{% endfor %}
+<div class="mb-5">{% set update_next = '/updates/assign' %}{% include "_update_status.html" %}</div>
+
+{% macro host_select(suggest) %}
+<select name="entry_id" class="select select-xs w-44" required aria-label="Maschine">
+  <option value="">Maschine wählen …</option>
+  {% for h in hosts %}<option value="{{ h.id }}" {{ 'selected' if h.id == suggest }}>{{ h.name }}</option>{% endfor %}
+</select>
+{% endmacro %}
+{% macro new_host(name, address, note) %}
+{% set short = (name | lower | replace(' ', '-') | replace('_', '-')) %}
+<a class="btn btn-ghost btn-xs" href="{{ u('/entries/new?type=host&name=' ~ (short | urlencode) ~ '&address=' ~ (address | urlencode) ~ '&note=' ~ (note | urlencode)) }}"
+   title="{{ 'Öffnet das Formular für eine neue Maschine, vorausgefüllt' if address else 'Die Quelle nennt keine Adresse — bitte im Formular ergänzen' }}">{{ icon('plus', 'size-3.5') }}als Maschine anlegen</a>
+{% endmacro %}
+
+<div class="panel mb-6">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('package-check', 'size-4 text-base-content/60') }}Update Dashboard — Systeme ohne Maschine
+      <span class="badge badge-ghost badge-sm">{{ free.systems | length }}</span></span>
+    {{ ui.filter('#assign-systems') }}
+  </div>
+  {% if free.systems %}
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="assign-systems">
+      <thead><tr><th>System</th><th>Hostname im Dashboard</th><th>Updates</th><th data-no-sort>Zuordnen</th></tr></thead>
+      <tbody>
+      {% for s in free.systems %}
+        <tr>
+          <td><span class="font-medium">{{ s.name }}</span>{% if s.dashboard %}<div class="text-xs text-base-content/50">{{ s.dashboard }}</div>{% endif %}</td>
+          <td class="font-mono text-xs">{{ s.hostname }}</td>
+          <td data-sort-value="{{ s.count }}">
+            {% if s.count %}{{ ui.dot_badge(ui.count(s.count, 'Paket', 'Pakete'), 'warning') }}
+              {% if s.security %}<span class="ml-1 text-xs text-base-content/50">{{ s.security }} Sicherheit</span>{% endif %}
+            {% else %}{{ ui.dot_badge('aktuell', 'success') }}{% endif %}
+          </td>
+          <td>
+            <div class="flex flex-wrap items-center justify-end gap-1.5">
+              <form method="post" action="{{ u('/updates/assign/system') }}" class="flex items-center gap-1.5">
+                <input type="hidden" name="dashboard_id" value="{{ s.dashboard_id }}">
+                <input type="hidden" name="system_id" value="{{ s.id }}">
+                {{ host_select(s.suggest) }}
+                <button type="submit" class="btn btn-primary btn-soft btn-xs">verknüpfen</button>
+              </form>
+              {{ new_host(s.name, s.hostname, 'Update Dashboard: ' ~ s.name) }}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="p-5 text-sm text-base-content/60">{{ 'Alle Systeme gehören zu einer Maschine.' if updates.systems else 'Keine Systeme geladen.' }}</p>
+  {% endif %}
+</div>
+
+<div class="panel mb-6">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('container', 'size-4 text-base-content/60') }}Dockhand — Docker-Umgebungen ohne Maschine
+      <span class="badge badge-ghost badge-sm">{{ free.environments | length }}</span></span>
+    {{ ui.filter('#assign-envs') }}
+  </div>
+  {% if free.environments %}
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="assign-envs">
+      <thead><tr><th>Umgebung</th><th>Adresse in Dockhand</th><th>Image-Updates</th><th data-no-sort>Zuordnen</th></tr></thead>
+      <tbody>
+      {% for e in free.environments %}
+        <tr>
+          <td><span class="font-medium">{{ e.name }}</span>
+            <div class="text-xs text-base-content/50">{{ e.connection }}{% if e.total is not none %} · {{ ui.count(e.total, 'Container', 'Container') }}{% endif %}</div></td>
+          <td class="font-mono text-xs">{{ e.host or '—' }}</td>
+          <td data-sort-value="{{ e.count }}">
+            {% if e.count %}<span title="{{ e.containers | join(', ') }}">{{ ui.dot_badge(ui.count(e.count, 'Container', 'Container'), 'warning') }}</span>
+              <div class="mt-0.5 max-w-xs truncate text-xs text-base-content/50">{{ e.containers | join(', ') }}</div>
+            {% else %}{{ ui.dot_badge('aktuell', 'success') }}{% endif %}
+          </td>
+          <td>
+            <div class="flex flex-wrap items-center justify-end gap-1.5">
+              <form method="post" action="{{ u('/updates/assign/environment') }}" class="flex items-center gap-1.5">
+                <input type="hidden" name="connection_id" value="{{ e.connection_id }}">
+                <input type="hidden" name="environment_id" value="{{ e.id }}">
+                {{ host_select(e.suggest) }}
+                <button type="submit" class="btn btn-primary btn-soft btn-xs">verknüpfen</button>
+              </form>
+              {{ new_host(e.name, e.host, 'Docker-Host (Dockhand: ' ~ e.name ~ ')') }}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="p-5 text-sm text-base-content/60">{{ 'Alle Docker-Umgebungen gehören zu einer Maschine.' if updates.environments else 'Keine Docker-Umgebungen geladen.' }}</p>
+  {% endif %}
+</div>
+
+{% if manual %}
+<div class="panel">
+  <div class="panel-header">Von Hand verknüpfte Systeme <span class="badge badge-ghost badge-sm ml-1">{{ manual | length }}</span></div>
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <tbody>
+      {% for m in manual %}
+        <tr>
+          <td><a href="{{ u('/entries/' ~ m.entry.id) }}" class="font-medium hover:text-primary">{{ m.entry.name }}</a></td>
+          <td class="text-sm">{{ m.system or 'System nicht mehr im Update Dashboard' }}</td>
+          <td class="text-end">
+            <form method="post" action="{{ u('/updates/assign/system') }}">
+              <input type="hidden" name="entry_id" value="{{ m.entry.id }}">
+              <button type="submit" class="btn btn-ghost btn-xs">{{ icon('unlink', 'size-3.5') }}lösen</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+<p class="hint mt-4">Ohne Verknüpfung ordnet der Hub selbst zu: ein System über seinen Hostnamen (muss Name oder Adresse der Maschine sein),
+  eine Docker-Umgebung über „Läuft Docker“ oder ihre Adresse.</p>
+{% endblock %}

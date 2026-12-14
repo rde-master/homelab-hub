@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Dashy — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Verbindung zu <a href="https://dashy.to" target="_blank" rel="noopener" class="link">Dashy</a>.
+  Homelab Hub liest die Konfiguration mit allen Seiten und Sektionen ein, zeigt, welche Dienste schon auf dem
+  Dashboard stehen, und fügt fehlende per Klick in eine Sektion oder auf eine neue Seite ein. Einträge von dort
+  lassen sich als Dienste übernehmen. Nie automatisch.
+{% endset %}
+{% call ui.header('Dashy', lead) %}
+  <a href="{{ u('/dashy/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Dashy verbinden</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if kpis %}{{ ui.kpis(kpis) }}{% endif %}
+
+{% call ui.tiles() %}
+  {% for c in connections %}
+  {% set b = backups.get(c.id) %}
+  {% call ui.tile(c.label, href='/dashy/' ~ c.id ~ '/browse', ic='layout-grid', tone='secondary', sub=c.url,
+                  enabled=c.enabled,
+                  facts=[('Anmeldung', 'API-Token' if c.secret else ('Basic Auth' if c.username else 'keine')),
+                         ('Sicherungen', b.count if b else 0),
+                         ('Letzte Sicherung', (b.last | dt) if b and b.last else 'noch keine')]) %}
+    <a href="{{ u('/dashy/' ~ c.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('layout-grid', 'size-3.5') }}Dashboard</a>
+    <a href="{{ u('/dashy/' ~ c.id ~ '/backups') }}" class="btn btn-soft btn-xs">{{ icon('archive', 'size-3.5') }}Sicherungen</a>
+    <a href="{{ u('/dashy/' ~ c.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not connections %}
+{% call ui.tile_empty('Noch kein Dashy verbunden.', 'layout-grid') %}{% endcall %}
+{% endif %}
+{% endblock %}

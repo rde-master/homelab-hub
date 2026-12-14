@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% set editing = share and share.id %}
+{% block title %}{{ 'Share bearbeiten' if editing else 'Share anlegen' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Share bearbeiten' if editing else 'Netzwerk-Share anlegen', 'Ziel für Datei-Backups. Unter dem Basisordner bekommt jeder Job einen eigenen Ordner.') }}
+{{ ui.flash(request.query_params.get('msg'), error) }}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+  <form method="post" action="{{ u('/backup/files/shares') }}" class="panel panel-body">
+    <input type="hidden" name="id" value="{{ share.id or '' }}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Name</span>
+        <input type="text" class="input w-full" name="label" maxlength="80" required value="{{ share.label or '' }}" placeholder="NAS Backup"></label>
+      <div class="field"><span class="field-label">Art</span>
+        <div class="flex gap-4 pt-2">
+          <label class="flex items-center gap-2 text-sm"><input type="radio" class="radio radio-sm" name="kind" value="smb" {{ 'checked' if share.kind != 'nfs' }} onchange="this.form.dataset.kind='smb'">SMB / CIFS</label>
+          <label class="flex items-center gap-2 text-sm"><input type="radio" class="radio radio-sm" name="kind" value="nfs" {{ 'checked' if share.kind == 'nfs' }} onchange="this.form.dataset.kind='nfs'">NFS</label>
+        </div></div>
+      <label class="field"><span class="field-label">Server</span>
+        <input type="text" class="input w-full" name="host" value="{{ share.host or '' }}" placeholder="nas.int.example oder 192.168.1.20"></label>
+      <label class="field"><span class="field-label">Freigabe (SMB) bzw. Export-Pfad (NFS)</span>
+        <input type="text" class="input w-full font-mono" name="share" value="{{ share.share or '' }}" placeholder="backup  bzw.  /volume1/backup"></label>
+    </div>
+    <fieldset class="mt-2 rounded-box border border-base-300 p-4">
+      <legend class="px-1 text-xs font-semibold">SMB-Anmeldung</legend>
+      <div class="form-grid">
+        <label class="field"><span class="field-label">Benutzer</span>
+          <input type="text" class="input w-full" name="username" value="{{ share.username or '' }}" autocomplete="off"></label>
+        <label class="field"><span class="field-label">Passwort {% if editing and share.secret %}<span class="text-xs font-normal text-base-content/50">(gespeichert — leer lassen = unverändert)</span>{% endif %}</span>
+          <input type="password" class="input w-full" name="password" autocomplete="new-password"></label>
+        <label class="field"><span class="field-label">Domäne / Arbeitsgruppe <span class="text-xs font-normal text-base-content/50">(optional)</span></span>
+          <input type="text" class="input w-full" name="domain" value="{{ share.domain or '' }}" placeholder="WORKGROUP"></label>
+        <label class="field"><span class="field-label">Port <span class="text-xs font-normal text-base-content/50">(leer = 445)</span></span>
+          <input type="number" class="input w-full" name="port" min="1" max="65535" value="{{ share.port or '' }}"></label>
+      </div>
+      {% if editing and share.secret %}<label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="clear_password"><span>gespeichertes Passwort entfernen (Gastzugang)</span></label>{% endif %}
+    </fieldset>
+    <fieldset class="mt-4 rounded-box border border-base-300 p-4">
+      <legend class="px-1 text-xs font-semibold">NFS</legend>
+      <label class="field mb-0"><span class="field-label">Eingehängt im Container unter</span>
+        <input type="text" class="input w-full font-mono" name="local_path" value="{{ share.local_path or '' }}" placeholder="/mnt/backup">
+        <span class="hint">rclone kann NFS nicht selbst ansprechen. Docker hängt das Share als Volume in den Container — die Ergänzung für docker-compose.yml steht nach dem Speichern rechts.</span></label>
+    </fieldset>
+    <label class="field mt-4"><span class="field-label">Basisordner im Share <span class="text-xs font-normal text-base-content/50">(optional)</span></span>
+      <input type="text" class="input w-full font-mono" name="base_dir" value="{{ share.base_dir or '' }}" placeholder="homelab-hub"></label>
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/backup/files#shares') }}" class="btn btn-ghost">Zurück</a>
+    </div>
+  </form>
+  <aside class="space-y-4">
+    {% if snippet %}
+    <div class="panel">
+      <div class="panel-header">NFS per Docker einhängen</div>
+      <div class="p-4 text-sm text-base-content/70">
+        <p class="mb-3">In <code>docker-compose.yml</code> ergänzen und den Container neu erstellen (<code>docker compose up -d</code>). Docker hängt das Share ein — der Container braucht dafür keine Sonderrechte.
+          Das Share muss für UID 1000 beschreibbar sein (bei <code>root_squash</code> passende Rechte am Export).</p>
+        {{ ui.copy(snippet) }}
+      </div>
+    </div>
+    {% endif %}
+    {% if editing %}
+    <div class="panel">
+      <div class="panel-header">Aktionen</div>
+      <div class="space-y-1 p-4">
+        <form method="post" action="{{ u('/backup/files/shares/' ~ share.id ~ '/test') }}" data-progress="Share prüfen">
+          <button type="submit" class="btn btn-sm btn-ghost w-full justify-start">{{ icon('shield-check') }}Verbindung testen</button>
+        </form>
+        <form method="post" action="{{ u('/backup/files/shares/' ~ share.id ~ '/delete') }}" onsubmit="return confirm('Share aus dem Hub entfernen? Die Dateien darauf bleiben.')">
+          <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

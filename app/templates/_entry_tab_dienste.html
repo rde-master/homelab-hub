@@ -1,0 +1,56 @@
+{# Reiter „Dienste“ einer Maschine. Erwartet `entry`, `services`, `containers`, `docker_error`, `dockhand`, `new_url`. #}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <p class="text-sm text-base-content/70">Dienste mit der Zieladresse <span class="font-mono">{{ entry.target_address or entry.name }}</span> — also auf dieser Maschine.</p>
+  <a href="{{ u(new_url) }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Neuen Dienst auf dieser Maschine</a>
+</div>
+
+<div class="mb-6 overflow-x-auto rounded-box border border-base-300">
+  <table class="data-table">
+    <thead><tr><th>Dienst</th><th>Ziel</th><th>Status</th><th data-no-sort></th></tr></thead>
+    <tbody>
+    {% for s in services %}
+      <tr>
+        <td><a href="{{ u('/entries/' ~ s.id) }}" class="font-medium hover:text-primary">{{ s.name }}</a>
+          {% if s.external %}<span class="badge badge-ghost badge-xs ml-1">extern</span>{% endif %}
+          {% if s.note %}<div class="text-xs text-base-content/50">{{ s.note }}</div>{% endif %}</td>
+        <td class="font-mono text-xs">{{ s.scheme }}://{{ s.target_address }}:{{ s.target_port }}</td>
+        <td>{{ ui.enabled_badge(s.enabled) }}</td>
+        <td><div class="flex justify-end"><a href="{{ u('/entries/' ~ s.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a></div></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="empty-row">Noch kein Dienst auf dieser Maschine.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if dockhand %}
+<h2 class="subsection-title">{{ icon('container', 'size-4 text-base-content/60') }}Container aus Dockhand ({{ dockhand.label }})</h2>
+{% if docker_error %}
+{% call ui.alert('warning') %}{{ docker_error }}{% endcall %}
+{% else %}
+<div class="overflow-x-auto rounded-box border border-base-300">
+  <table class="data-table">
+    <thead><tr><th>Container</th><th>Image</th><th>Port</th><th data-no-sort></th></tr></thead>
+    <tbody>
+    {% for c in containers %}
+      <tr class="{{ 'opacity-60' if c.adopted }}">
+        <td class="font-medium">{{ c.name }}{% if c.container.state and c.container.state != 'running' %} <span class="badge badge-ghost badge-xs">{{ c.container.state }}</span>{% endif %}</td>
+        <td class="font-mono text-xs text-base-content/60">{{ c.container.image }}</td>
+        <td class="font-mono text-sm">{{ c.port or '—' }}{% if c.port_taken and not c.adopted %} <span class="text-xs text-warning">(Port schon von einem Dienst belegt)</span>{% endif %}</td>
+        <td><div class="flex justify-end">
+          {% if c.adopted %}<span class="text-xs text-base-content/50">schon als Dienst</span>
+          {% else %}<a href="{{ u(c.url) }}" class="btn btn-ghost btn-xs">{{ icon('plus', 'size-3.5') }}als Dienst anlegen</a>{% endif %}
+        </div></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="empty-row">Keine Container in diesem Environment.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="hint mt-2">Container ohne veröffentlichten Port lassen sich auch anlegen — den Port dann im Formular eintragen.</p>
+{% endif %}
+{% else %}
+<p class="hint">Ist die Maschine im Reiter „Docker &amp; Proxmox“ mit einem Dockhand-Environment verknüpft, stehen hier ihre Container zur Übernahme.</p>
+{% endif %}

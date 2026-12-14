@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "_widgets.html" import stage, sizes, area_list %}
+{% block title %}iOS-Widgets — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('iOS-Widgets', 'Der Stand des Heimnetzes auf Home- und Sperrbildschirm des iPhones, über die kostenlose App Scriptable. Hier gestalten und das fertige Skript kopieren — spätere Änderungen im Editor kommen ohne erneutes Kopieren an.') %}
+  <a href="{{ u('/widgets/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Eigenes Widget gestalten</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+<div class="panel mb-6">
+  <div class="panel-header">In drei Schritten auf den Home-Bildschirm</div>
+  <div class="panel-body">
+    <ol class="widget-steps">
+      <li><span>1</span><div>Die kostenlose App <b>Scriptable</b> aus dem App Store laden.</div></li>
+      <li><span>2</span><div>Unten eine Vorlage wählen, <b>Widget anlegen</b> und <b>Skript kopieren</b> tippen; in Scriptable mit + ein neues Skript anlegen und einfügen.</div></li>
+      <li><span>3</span><div>Auf dem Home-Bildschirm ein Scriptable-Widget in der gewählten Größe hinzufügen, gedrückt halten › <b>Widget bearbeiten</b> › das Skript wählen.</div></li>
+    </ol>
+  </div>
+</div>
+
+<h2 class="mb-3 text-sm font-semibold text-base-content/70">Vorlagen</h2>
+<div class="mb-8 grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-3">
+  {% for s in samples %}
+  <form method="post" action="{{ u('/widgets/create') }}" class="panel min-w-0" data-widget-form>
+    <input type="hidden" name="template" value="{{ s.template }}">
+    <input type="hidden" name="origin" data-widget-origin>
+    <div class="panel-header">{{ s.title }}</div>
+    <div class="panel-body flex flex-col gap-4">
+      <p class="text-sm text-base-content/60">{{ s.text }}</p>
+      {{ stage(s.preview) }}
+      {{ sizes(w, s.size) }}
+      <details class="rounded-field border border-base-300">
+        <summary class="cursor-pointer px-3 py-2 text-sm">Bereiche: <span data-widget-area-count>alle</span></summary>
+        <div class="border-t border-base-300 px-3 py-2">
+          {{ area_list(areas) }}
+          <p class="hint">Keiner gewählt = alles, was der Hub kennt.</p>
+        </div>
+      </details>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">{{ icon('plus') }}Widget anlegen</button>
+        <a href="{{ u('/widgets/new?vorlage=' ~ s.template) }}" class="btn btn-ghost btn-sm">{{ icon('pencil') }}Im Editor anpassen</a>
+      </div>
+    </div>
+  </form>
+  {% endfor %}
+</div>
+
+<h2 class="mb-3 text-sm font-semibold text-base-content/70">Meine Widgets</h2>
+{% if mine %}
+{% call ui.tiles() %}
+  {% for m in mine %}
+  {% call ui.tile(m.name, href='/widgets/' ~ m.id, ic='smartphone', tone='primary' if m.last_used_at else 'neutral',
+                  sub=w.SIZE_LABELS.get(m.size, m.size),
+                  state=ui.dot_badge('in Benutzung', 'success') if m.last_used_at else ui.dot_badge('noch nicht abgerufen', 'neutral'),
+                  facts=[('Bereiche', (m.area_labels | join(', ')) if m.area_labels else 'alle'),
+                         ('Zuletzt abgerufen', (m.last_used_at | dt) if m.last_used_at else '—'),
+                         ('Angelegt', m.created_at | dt)]) %}
+    <a href="{{ u('/widgets/' ~ m.id) }}" class="btn btn-primary btn-soft btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+    <form method="post" action="{{ u('/widgets/' ~ m.id ~ '/delete') }}" onsubmit="return confirm('Dieses Widget widerrufen? Es bekommt danach keine Werte mehr.')">
+      <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}widerrufen</button>
+    </form>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% else %}
+{% call ui.tile_empty('Noch kein Widget angelegt.', 'smartphone') %}{% endcall %}
+{% endif %}
+<p class="hint mt-4 max-w-3xl">Jedes Widget hat ein eigenes Token: nur lesend, nur für die gewählten Bereiche und einzeln widerrufbar.
+  Unterwegs ohne VPN zeigt das Widget die zuletzt geladenen Werte mit Zeitstempel. Wie oft es sich aktualisiert, bestimmt iOS.</p>
+<script src="{{ asset('widgets.js') }}" data-prefix="{{ u('') }}" defer></script>
+{% endblock %}

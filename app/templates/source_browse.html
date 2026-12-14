@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ source.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(source.label, sub=('Proxmox' if source.kind == 'proxmox' else 'UniFi') ~ ' · ' ~ source.url) %}
+  <a href="{{ u('/sources/' ~ source.id ~ '/browse') }}" class="btn btn-sm" data-progress="Quelle neu einlesen">{{ icon('refresh-cw') }}Aktualisieren</a>
+  <a href="{{ u('/sources/' ~ source.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Quelle bearbeiten</a>
+{% endcall %}
+
+{% if msg %}{% call ui.alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if error %}
+{% call ui.alert('error') %}{{ error }}{% endcall %}
+{% elif diagnostic %}
+{% call ui.alert('warning') %}{{ diagnostic }}{% endcall %}
+{% elif not groups %}
+{% call ui.alert('info') %}Keine Objekte gefunden.{% endcall %}
+{% endif %}
+
+{% if groups %}
+<div class="mb-4">{{ ui.filter('.candidates-table') }}</div>
+{% endif %}
+
+{% for group_name, candidates in groups.items() %}
+<div class="panel mb-5">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('server' if source.kind == 'proxmox' else 'wifi', 'size-4 text-base-content/60') }}{{ group_name }}</span>
+    <span class="badge badge-ghost badge-sm">{{ candidates | length }}</span>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable candidates-table">
+      <thead>
+        <tr><th>Name</th><th>IP</th><th>MAC</th><th>Status</th><th data-no-sort class="text-end">Übernahme</th></tr>
+      </thead>
+      <tbody>
+      {% for item in candidates %}
+        {% set c = item.c %}
+        <tr>
+          <td class="font-medium">{{ c.name }}</td>
+          <td class="font-mono text-xs">{{ c.ip or '—' }}</td>
+          <td class="font-mono text-xs text-base-content/50">{{ c.mac or '—' }}</td>
+          <td>
+            {% set running = c.status in ('running', 'kabelgebunden') %}
+            {{ ui.dot_badge(c.status, 'success' if running else 'neutral') }}
+          </td>
+          <td class="text-end">
+            {% if item.existing_id %}
+            <a class="btn btn-ghost btn-xs" href="{{ u('/entries/' ~ item.existing_id) }}">
+              {{ icon('check', 'size-3.5') }}bereits übernommen
+            </a>
+            {% else %}
+            {% set base_href = '/entries/new?type=host&name=' ~ (item.short_name | urlencode) ~ '&address=' ~ (c.ip | urlencode if c.ip else '') ~ '&note=' ~ (c.note | urlencode) %}
+            {% if c.ref %}
+            {% set base_href = base_href ~ '&source_id=' ~ source.id ~ '&source_ref=' ~ (c.ref | urlencode) %}
+            {% endif %}
+            {% if source.kind == 'proxmox' and c.extra.node %}
+            {% set base_href = base_href ~ '&proxmox_key=' ~ ((source.id ~ ':' ~ c.extra.node) | urlencode) %}
+            {% endif %}
+            <a class="btn btn-primary btn-soft btn-xs" href="{{ u(base_href) }}">
+              {{ icon('import', 'size-3.5') }}Übernehmen
+            </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

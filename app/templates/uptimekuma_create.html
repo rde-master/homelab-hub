@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Monitor anlegen · {{ entry.name }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Monitor für ' ~ entry.name, 'Legt in Uptime Kuma einen Monitor an und verknüpft ihn mit diesem Eintrag. Vorgaben wie in der Uptime-Kuma-Oberfläche; alles Weitere lässt sich danach dort anpassen.', sub=connection.label) %}
+  <a href="{{ (u('/entries/' ~ entry.id) ~ '#' ~ entry_tab) if entry_tab else u('/uptimekuma/' ~ connection.id ~ '/browse') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}zurück</a>
+{% endcall %}
+{{ ui.flash(None, error) }}
+
+<form method="post" action="{{ u('/uptimekuma/' ~ connection.id ~ '/create') }}" class="panel panel-body max-w-3xl">
+  <input type="hidden" name="entry_id" value="{{ entry.id }}">
+  {% if entry_tab %}<input type="hidden" name="entry_tab" value="{{ entry_tab }}">{% endif %}
+
+  <div class="form-grid">
+    <div class="field">
+      <label class="field-label" for="kind">Art</label>
+      <select class="select w-full" id="kind" name="kind"
+              onchange="document.querySelectorAll('[data-kind]').forEach(function (el) { el.hidden = el.dataset.kind.split(' ').indexOf(this.value) === -1; }, this)">
+        <option value="http" {{ 'selected' if default.type == 'http' }}>HTTP(S) — Website/Dienst</option>
+        <option value="ping" {{ 'selected' if default.type == 'ping' }}>Ping — Erreichbarkeit der Maschine</option>
+        <option value="port" {{ 'selected' if default.type == 'port' }}>TCP-Port</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="name">Name in Uptime Kuma</label>
+      <input type="text" class="input w-full" id="name" name="name" value="{{ default.name }}" required>
+    </div>
+  </div>
+
+  <div class="field" data-kind="http" {{ 'hidden' if default.type != 'http' }}>
+    <label class="field-label" for="url">URL</label>
+    <input type="text" class="input w-full font-mono" id="url" name="url"
+           value="{{ default.url or ((entry.scheme or 'http') ~ '://' ~ entry.name) }}">
+    <p class="hint">Über den Domainnamen, also so, wie Nutzer den Dienst aufrufen — einschließlich Proxy und Zertifikat.</p>
+  </div>
+  <div class="grid gap-x-5 md:grid-cols-[1fr_8rem]" data-kind="ping port" {{ 'hidden' if default.type == 'http' }}>
+    <div class="field">
+      <label class="field-label" for="hostname">Hostname oder IP</label>
+      <input type="text" class="input w-full font-mono" id="hostname" name="hostname" value="{{ default.hostname or entry.name }}">
+      <p class="hint">Vorgabe ist der Domainname — übersteht einen IP-Wechsel. IP: <code>{{ entry.target_address }}</code></p>
+    </div>
+    <div class="field" data-kind="port" {{ 'hidden' if default.type != 'port' }}>
+      <label class="field-label" for="port">Port</label>
+      <input type="number" class="input w-full font-mono" id="port" name="port" value="{{ entry.target_port or '' }}" min="1" max="65535">
+    </div>
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label class="field-label" for="interval">Prüfintervall (Sekunden)</label>
+      <input type="number" class="input w-full" id="interval" name="interval" value="60" min="20">
+    </div>
+    <div class="field">
+      <label class="field-label" for="parent">Gruppe</label>
+      <select class="select w-full" id="parent" name="parent">
+        <option value="">— keine —</option>
+        {% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <p class="hint mb-2">
+    Benachrichtigungen:
+    {% if default_notifications %}die in Uptime Kuma als Standard markierten
+      ({{ default_notifications | map(attribute='name') | join(', ') }}) — wie beim Anlegen in der Oberfläche.
+    {% else %}keine als Standard markiert; in Uptime Kuma nachträglich zuweisbar.{% endif %}
+  </p>
+
+  <div class="form-actions mt-4">
+    <button type="submit" class="btn btn-primary" {{ 'disabled' if error }}>{{ icon('plus') }}In Uptime Kuma anlegen</button>
+    <a href="{{ (u('/entries/' ~ entry.id) ~ '#' ~ entry_tab) if entry_tab else u('/uptimekuma/' ~ connection.id ~ '/browse') }}" class="btn btn-ghost">Abbrechen</a>
+  </div>
+</form>
+{% endblock %}

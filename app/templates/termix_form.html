@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Termix bearbeiten' if connection else 'Termix verbinden' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Termix bearbeiten' if connection else 'Termix verbinden', sub=connection.url if connection else None) }}
+{{ ui.flash(msg, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/termix/' ~ connection.id) if connection else u('/termix/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ connection.label if connection else '' }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="url">Adresse</label>
+        <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ connection.url if connection else '' }}"
+               placeholder="http://10.0.0.20:8080" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="secret">{{ 'Neuer API-Key (leer = unverändert)' if connection else 'API-Key' }}</label>
+      <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if connection else 'tmx_…' }}" {{ 'required' if not connection }}>
+      <p class="hint">
+        Erzeugt unter Settings → API Keys. Der zugehörige Benutzer braucht die Rechte
+        <code>hosts.view</code>, <code>hosts.create</code>, <code>hosts.edit</code> und
+        <code>credentials.view</code>.
+      </p>
+    </div>
+
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="verify_tls" name="verify_tls" {{ 'checked' if connection and connection.verify_tls }}>
+      <span>TLS-Zertifikat prüfen</span>
+    </label>
+    {% if connection %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if connection.enabled }}>
+      <span>aktiv</span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/termix') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if connection %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <a href="{{ u('/termix/' ~ connection.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-sm w-full justify-start">{{ icon('shuffle') }}Vergleichen</a>
+      <form method="post" action="{{ u('/termix/' ~ connection.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}API-Key prüfen</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/termix/' ~ connection.id ~ '/delete') }}"
+            onsubmit="return confirm('Verbindung wirklich löschen?')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

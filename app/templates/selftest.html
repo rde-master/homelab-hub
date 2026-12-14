@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Selbsttest — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Prüft alle aktiven Verbindungen einmal lesend gegen die echten Systeme: erreichbar, Anmeldung in Ordnung — und liefert
+  die Schnittstelle noch die Felder, auf die sich der Hub verlässt? Geschrieben wird dabei nichts.
+{% endset %}
+{% call ui.header('Selbsttest', lead) %}
+  <form method="post" action="{{ u('/selftest') }}" data-progress="Selbsttest">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('play') }}Jetzt prüfen</button>
+  </form>
+  <a href="{{ u('/settings') }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Einstellungen</a>
+{% endcall %}
+
+{% if not result.at %}
+{% call ui.tile_empty('Noch nicht gelaufen. Die Prüfung fragt jede Verbindung ab und dauert je nach Erreichbarkeit einige Sekunden.', 'circle-check') %}{% endcall %}
+{% else %}
+{% set c = result.counts %}
+{% call ui.kpis(cls='mb-6 sm:max-w-2xl') %}
+  {{ ui.kpi('In Ordnung', c.ok, 'circle-check', 'success' if c.ok else 'neutral', 'Prüfungen bestanden') }}
+  {{ ui.kpi('Hinweise', c.warn, 'triangle-alert', 'warning' if c.warn else 'neutral', 'funktioniert, geht besser' if c.warn else 'keine') }}
+  {{ ui.kpi('Fehler', c.error, 'circle-alert', 'error' if c.error else 'neutral', 'bitte ansehen' if c.error else 'keine') }}
+{% endcall %}
+<p class="hint mb-4 mt-0">Geprüft {{ ran }}.</p>
+
+{% for s in result.sections %}
+<div class="mb-6">
+  <h2 class="mb-3 text-sm font-semibold">{{ s.title }}</h2>
+  {% call ui.tiles(wide=true) %}
+    {% for r in s.rows %}
+    {% set state %}{{ ui.dot_badge({'ok': 'in Ordnung', 'warn': 'Hinweis', 'error': 'Fehler'}[r.state], {'ok': 'success', 'warn': 'warning', 'error': 'error'}[r.state]) }}{% endset %}
+    <article class="tile" data-tone="{{ {'ok': 'success', 'warn': 'warning', 'error': 'error'}[r.state] }}">
+      <div class="tile-head">
+        <div class="min-w-0 flex-1">
+          <span class="tile-title">{{ r.label }}</span>
+          {% if r.url %}<div class="tile-sub">{{ r.url }}</div>{% endif %}
+        </div>
+        {{ state }}
+      </div>
+      <ul class="space-y-2 text-sm">
+        {% for check in r.checks %}
+        <li class="flex items-start gap-2.5">
+          <span class="status status-{{ {'ok': 'success', 'warn': 'warning', 'error': 'error'}[check.state] }} mt-1.5 shrink-0"></span>
+          <span class="min-w-0">
+            <span class="font-medium">{{ check.name }}</span>
+            <span class="block text-xs break-words text-base-content/60">{{ check.detail }}</span>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </article>
+    {% endfor %}
+  {% endcall %}
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

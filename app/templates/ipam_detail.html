@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "_ipam.html" as ip %}
+{% set c = s.category %}
+{% block title %}{{ c.name }} — IP-Adressen — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(c.name, c.note, sub=c.network ~ ((' · VLAN ' ~ c.vlan) if c.vlan else '') ~ (' · virtuelle Server' if c.virtual else '')) %}
+  <a href="{{ u('/ipam') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Alle Kategorien</a>
+  <a href="{{ u('/ipam/' ~ c.id ~ '/edit') }}" class="btn btn-sm">{{ icon('pencil') }}Bearbeiten</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% for w in s.warnings %}{% call ui.alert('warning', 'UniFi nicht abrufbar') %}{{ w }}{% endcall %}{% endfor %}
+
+<div class="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <div class="panel flex flex-col gap-4 p-4 sm:p-5">
+    <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div><div class="text-xs text-base-content/60">Bereich</div>
+        <div class="font-mono text-sm tabular-nums">{{ s.start }}<br>{{ s.end }}</div></div>
+      <div><div class="text-xs text-base-content/60">Gateway</div>
+        <div class="font-mono text-sm">{{ s.gateway or '—' }}</div></div>
+      <div><div class="text-xs text-base-content/60">Größe{% if s.delegated %} (ohne Unterbereiche){% endif %}</div>
+        <div class="text-2xl font-semibold tabular-nums">{{ s.size }}</div></div>
+      <div><div class="text-xs text-base-content/60">Frei</div>
+        <div class="text-2xl font-semibold tabular-nums {{ 'text-error' if not s.free }}">{{ s.free }}</div></div>
+    </div>
+    {{ ip.usage_bar(s) }}
+    <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-base-content/60">
+      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full {{ ip.ipam_bg[c.color] }}"></span>{{ s.used }} belegt ({{ s.hosts }} Maschinen, {{ s.services }} Dienste)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-warning/70"></span>{{ s.reserved }} reserviert</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-base-content/25"></span>{{ s.seen }} nur im Netz gesehen</span>
+      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-base-200 ring-1 ring-base-300"></span>{{ s.free }} frei · {{ s.percent }} % ausgelastet</span>
+    </div>
+    {% if s.children %}
+    <div class="text-xs text-base-content/60">{{ s.delegated }} Adressen liegen in Unterkategorien und zählen dort:
+      {% for ch in s.children %}<a href="{{ u('/ipam/' ~ ch.id) }}" class="badge badge-ghost badge-sm ml-1 hover:text-primary">{{ ch.name }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel-header">Freie Bereiche <span class="badge badge-ghost badge-sm ml-1">{{ s.free_blocks | length }}</span></div>
+    <ul class="max-h-64 overflow-y-auto p-2 text-sm">
+      {% for b in s.free_blocks %}
+      <li class="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-base-200">
+        <span class="font-mono tabular-nums">{{ b.start }}{% if b.size > 1 %} – {{ b.end }}{% endif %}</span>
+        <span class="flex items-center gap-1">
+          <span class="text-xs text-base-content/50 tabular-nums">{{ b.size }}</span>
+          <button type="button" class="btn btn-ghost btn-xs" title="{{ b.start }} reservieren" onclick="ipamReserve('{{ b.start }}')">{{ icon('plus', 'size-3') }}</button>
+        </span>
+      </li>
+      {% else %}
+      <li class="px-2 py-1 text-error">Keine freie Adresse mehr.</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+
+{% if c.virtual %}
+<div class="panel mb-6">
+  <div class="panel-header">Proxmox-Hosts in diesem Bereich</div>
+  <div class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% for n in s.proxmox_nodes %}
+    <div class="flex items-center gap-3 rounded-lg border border-base-300 p-3">
+      <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ 'bg-base-200 text-base-content/50' if not n.node else ip.ipam_soft[c.color] }}">{{ icon('server' if n.node else 'circle-alert', 'size-4') }}</span>
+      <div class="min-w-0">
+        {% if n.node %}
+        <div class="truncate font-semibold">{% if n.node_entry %}<a href="{{ u('/entries/' ~ n.node_entry.id) }}" class="hover:text-primary">{{ n.node }}</a>{% else %}{{ n.node }}{% endif %}</div>
+        <div class="text-xs text-base-content/60"><span class="font-mono">{{ n.node_ip or '—' }}</span>{% if n.bridges %} · {{ n.bridges | join(', ') }}{% endif %}</div>
+        {% else %}
+        <div class="font-semibold text-base-content/70">Ohne Proxmox-Host</div>
+        <div class="text-xs text-base-content/60">nicht ausgelesen oder kein Gast</div>
+        {% endif %}
+      </div>
+      <div class="ml-auto text-end"><div class="text-lg font-semibold tabular-nums">{{ n.guests }}</div><div class="text-xs text-base-content/50">Gäste</div></div>
+    </div>
+    {% else %}
+    <div class="text-sm text-base-content/60">Noch keine Maschine in diesem Bereich.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="panel mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 p-3 sm:px-5">
+    <div role="tablist" class="tabs tabs-box tabs-sm">
+      <a role="tab" href="{{ u('/ipam/' ~ c.id) }}" class="tab {{ 'tab-active' if not show_all }}">Belegt ({{ s.addresses | length }})</a>
+      {% if s.full_list_possible %}
+      <a role="tab" href="{{ u('/ipam/' ~ c.id ~ '?all=1') }}" class="tab {{ 'tab-active' if show_all }}">Alle Adressen ({{ s.size }})</a>
+      {% endif %}
+    </div>
+    {{ ui.filter('#ipam-addresses') }}
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="ipam-addresses">
+      <thead><tr><th>Adresse</th><th>Status</th><th>Hardware / Belegt durch</th>{% if c.virtual %}<th>Proxmox-Host</th>{% endif %}<th>Dienste</th><th>Im Netz (UniFi)</th><th data-no-sort></th></tr></thead>
+      <tbody>
+      {% for a in rows %}
+        <tr class="{{ 'opacity-60' if a.status == 'free' }}">{{ ip.address_cells(a, '/ipam/' ~ c.id ~ ('?all=1' if show_all else ''), virtual=c.virtual) }}</tr>
+      {% else %}
+        <tr><td colspan="{{ 7 if c.virtual else 6 }}" class="empty-row">Noch keine Adresse in diesem Bereich belegt.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-header">Adresse oder Bereich reservieren</div>
+  {{ ip.reservation_form('/ipam/' ~ c.id, s) }}
+</div>
+{% endblock %}

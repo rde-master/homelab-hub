@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Pushover — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Pushover', 'Benachrichtigungen direkt aufs Handy — nicht erreichbar, Backup, Updates, fehlgeschlagene Läufe. Unabhängig von Home Assistant.') %}
+  {% if configured %}
+  <form method="post" action="{{ u('/pushover/check') }}" data-progress="Zugangsdaten bei Pushover prüfen"><button type="submit" class="btn btn-sm">{{ icon('activity') }}Zugang prüfen</button></form>
+  <form method="post" action="{{ u('/pushover/test') }}" data-progress="Testnachricht senden"><button type="submit" class="btn btn-sm">{{ icon('bell') }}Testnachricht</button></form>
+  {% if enabled %}<form method="post" action="{{ u('/pushover/run') }}" data-progress="Änderungen melden"><button type="submit" class="btn btn-primary btn-sm">{{ icon('refresh-cw') }}Jetzt nachsehen</button></form>{% endif %}
+  {% endif %}
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% call ui.kpis(cls='mb-5') %}
+  {{ ui.kpi('Benachrichtigungen', ('alle ' ~ minutes ~ ' Min') if enabled else 'aus', 'bell', 'success' if enabled else 'neutral',
+            'und sofort nach Änderungen' if enabled else ('einschalten und speichern' if configured else 'Token und Schlüssel eintragen')) }}
+  {{ ui.kpi('Zuletzt nachgesehen', (last.time | dt) if last else 'noch nie', 'clock',
+            ('error' if last.error else 'success') if last else 'neutral',
+            ((last.events ~ ' Ereignis(se), ' ~ last.sent ~ ' gesendet') if not last.error else 'fehlgeschlagen') if last else '—',
+            title=last.error if last and last.error else none) }}
+  {{ ui.kpi('Anlässe', chosen_kinds | length, 'list', 'primary' if chosen_kinds else 'neutral', 'von ' ~ (kinds | length) ~ ' gewählt') }}
+{% endcall %}
+{% if last and last.error %}{% call ui.alert('error', 'Letzter Versuch') %}{{ last.error }}{% endcall %}{% endif %}
+
+<form method="post" action="{{ u('/pushover/settings') }}" class="grid gap-4 xl:grid-cols-2">
+  <div class="panel">
+    <div class="panel-header">Zugang</div>
+    <div class="panel-body">
+      <div class="field">
+        <label class="toggle-row font-medium"><input type="checkbox" class="toggle toggle-primary toggle-sm" name="pushover_enabled" {{ 'checked' if values.pushover_enabled == '1' }}><span>Benachrichtigungen über Pushover senden</span></label>
+      </div>
+      <div class="field">
+        <label class="field-label" for="pushover_token">{{ 'Neues Anwendungs-Token (leer = unverändert)' if has_token else 'Anwendungs-Token' }}</label>
+        <input type="password" class="input w-full font-mono" id="pushover_token" name="pushover_token" autocomplete="new-password" placeholder="{{ '••••••••' if has_token else '' }}">
+        <p class="hint">Auf <a href="https://pushover.net/apps/build" target="_blank" rel="noopener" class="link">pushover.net</a> eine Anwendung anlegen
+          (z.B. „Homelab Hub“) — das „API Token/Key“ der Anwendung gehört hierher.</p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="pushover_user">{{ 'Neuer Benutzerschlüssel (leer = unverändert)' if has_user else 'Benutzerschlüssel' }}</label>
+        <input type="password" class="input w-full font-mono" id="pushover_user" name="pushover_user" autocomplete="new-password" placeholder="{{ '••••••••' if has_user else '' }}">
+        <p class="hint">„Your User Key“ auf der Startseite von pushover.net — oder der Schlüssel einer Gruppe, wenn mehrere Personen benachrichtigt werden sollen.
+          Beides wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="pushover_device">Gerät (optional)</label>
+        <input type="text" class="input w-full font-mono md:w-64" id="pushover_device" name="pushover_device" value="{{ values.pushover_device }}" maxlength="25" placeholder="alle Geräte">
+        <p class="hint">Name eines Geräts aus Pushover, wenn nur dieses benachrichtigt werden soll.</p>
+      </div>
+      <div class="field mb-0">
+        <label class="field-label" for="ha_hub_url">Adresse des Homelab Hub (optional)</label>
+        <input type="url" class="input w-full font-mono" id="ha_hub_url" name="ha_hub_url" value="{{ values.ha_hub_url }}" placeholder="https://hub.home.example">
+        <p class="hint">So, wie du den Hub im Browser öffnest — dann führt die Nachricht beim Antippen zur passenden Seite. Dieselbe Angabe wie unter Home Assistant.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">Was gemeldet wird</div>
+    <div class="panel-body">
+      <div class="space-y-1.5">
+        {% for key, label in kinds.items() %}
+        <label class="flex items-center gap-2.5 text-sm">
+          <input type="checkbox" class="checkbox checkbox-sm" name="kind" value="{{ key }}" {{ 'checked' if key in chosen_kinds }}>
+          <span>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="field mt-5">
+        <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="pushover_urgent" {{ 'checked' if values.pushover_urgent == '1' }}><span>Ausfälle und fehlgeschlagene Läufe mit hoher Priorität</span></label>
+        <p class="hint">Hohe Priorität durchbricht in Pushover die Ruhezeiten. Alles andere kommt mit normaler Priorität.</p>
+      </div>
+      <p class="hint mb-0">Gemeldet wird, was sich seit dem letzten Nachsehen geändert hat: beim Einschalten merkt sich der Hub nur den Stand,
+        Bestehendes kommt nicht noch einmal. Mehr als drei gleichartige Ereignisse auf einmal ergeben eine Sammelmeldung.
+        Titel und Text der Meldungen (Namen von Maschinen und Diensten) gehen dabei an Pushover.</p>
+    </div>
+  </div>
+
+  <div class="xl:col-span-2">
+    <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Handlungsbedarf — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Handlungsbedarf', 'Alles, was gerade Aufmerksamkeit braucht — aus Erreichbarkeit, Backup, Updates, Abläufen und Einrichtung. Jede Zeile führt zur Stelle, an der es sich beheben lässt.') %}
+  <a href="{{ u('/') }}" class="btn btn-sm">{{ icon('layout-dashboard') }}Übersicht</a>
+{% endcall %}
+{% for e in kuma_errors %}{% call ui.alert('warning', 'Uptime-Kuma-Status nicht abrufbar') %}{{ e }}{% endcall %}{% endfor %}
+
+{% call ui.kpis() %}
+  {% for g in groups %}
+  {% set bad = g['items'] | selectattr('state', 'equalto', 'error') | list | length %}
+  {% set n = g['items'] | length %}
+  {{ ui.kpi(g.label, n, g.icon, 'error' if bad else ('warning' if n else 'success'),
+            ((bad ~ ' Fehler') if bad else 'zu erledigen') if n else 'nichts offen', '#' ~ g.id) }}
+  {% endfor %}
+{% endcall %}
+
+{% if not total %}
+{% call ui.tile_empty('Kein Handlungsbedarf — nichts offline, keine Updates offen, alle Abläufe in Ordnung.', 'circle-check') %}{% endcall %}
+{% endif %}
+
+{% for g in groups if g['items'] %}
+<div class="panel mb-5" id="{{ g.id }}">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon(g.icon, 'size-4 text-base-content/60') }}{{ g.label }}
+      <span class="badge badge-ghost badge-sm">{{ g['items'] | length }}</span></span>
+    {% if g.id == 'updates' %}<a href="{{ u('/list') }}" class="link link-hover text-xs font-normal text-base-content/60">Update-Stand in der Liste</a>{% endif %}
+  </div>
+  <ul class="divide-y divide-base-300">
+    {% for i in g['items'] %}
+    <li>
+      <a href="{{ u(i.href) }}" class="flex items-center gap-3 px-5 py-2.5 hover:bg-base-200/50">
+        <span class="status status-{{ 'error' if i.state == 'error' else 'warning' }} shrink-0"></span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-medium">{{ i.title }}</span>
+          <span class="block text-xs text-base-content/60">{% if i.what %}{{ i.what }} · {% endif %}{{ i.reason }}</span>
+        </span>
+        {{ icon('chevron-right', 'size-4 shrink-0 text-base-content/40') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ run.label }} — Sicherungslauf — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(run.label, sub=kind_label ~ ' · Lauf ' ~ run.id) %}
+  <span id="run-status">{{ ui.dot_badge(labels.get(run.status, run.status), variants.get(run.status, 'neutral')) }}</span>
+  {% if not finished %}
+  <form method="post" action="{{ u('/backup/runs/' ~ run.id ~ '/cancel') }}" onsubmit="return confirm('Lauf abbrechen?')">
+    <button type="submit" class="btn btn-error btn-soft btn-sm">{{ icon('x') }}Abbrechen</button>
+  </form>
+  {% elif job %}
+  <form method="post" action="{{ u('/backup/files/jobs/' ~ job.id ~ '/run') }}" onsubmit="return confirm('Job nochmal ausführen?')">
+    {% if run.dry_run %}<input type="hidden" name="dry_run" value="1">{% endif %}
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('refresh-cw') }}Nochmal</button>
+  </form>
+  {% endif %}
+  <a href="{{ u('/backup/runs/' ~ run.id ~ '/log') }}" class="btn btn-ghost btn-sm">{{ icon('download') }}Log</a>
+  <a href="{{ u(back) }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Zurück</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if run.error and finished %}{% call ui.alert('error' if run.status == 'failed' else 'warning') %}{{ run.error }}{% endcall %}{% endif %}
+
+<div class="panel mb-5">
+  <dl class="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <div><dt class="text-xs text-base-content/50">Was</dt><dd>{{ run.target or '—' }}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Gestartet</dt><dd>{{ (run.started_at or run.created_at) | dt }} · {{ 'Zeitplan' if run.trigger == 'schedule' else (run.actor or 'von Hand') }}{{ ' · Probelauf' if run.dry_run }}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Dauer</dt><dd>{{ duration(run) or '—' }}{% if not finished %} (läuft){% endif %}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Ergebnis</dt><dd>
+      {% if run.kind == 'file' and run.summary %}{{ summary_text(run.summary, run.dry_run) }}{% if run.summary.bytes %} · {{ run.summary.bytes | bytes }} übertragen{% endif %}
+      {% elif run.summary and run.summary.result is mapping %}{{ run.summary.result.status or run.summary.result.message or ('ok' if run.summary.result.success else '') }}
+      {% else %}{{ '—' if not finished else labels.get(run.status, run.status) }}{% endif %}</dd></div>
+  </dl>
+</div>
+
+{% if cut %}<p class="hint mb-2">Das Log ist lang — hier steht das Ende. Vollständig über „Log“ oben ({{ log_size | bytes }}).</p>{% endif %}
+<pre id="run-output" class="ansible-output">{{ log }}</pre>
+
+{% if not finished %}
+<script>
+(function () {
+  var out = document.getElementById("run-output");
+  var offset = {{ log_size }};
+  var url = {{ u('/backup/runs/' ~ run.id ~ '/output') | tojson }};
+  function tick() {
+    fetch(url + "?offset=" + offset, { credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.text) {
+          var stick = out.scrollTop + out.clientHeight >= out.scrollHeight - 40;
+          out.appendChild(document.createTextNode(d.text));
+          if (stick) out.scrollTop = out.scrollHeight;
+        }
+        offset = d.length;
+        if (d.finished) { setTimeout(function () { location.reload(); }, 600); } else { setTimeout(tick, 1500); }
+      })
+      .catch(function () { setTimeout(tick, 4000); });
+  }
+  out.scrollTop = out.scrollHeight;
+  setTimeout(tick, 1000);
+})();
+</script>
+{% else %}
+<script>(function () { var o = document.getElementById("run-output"); o.scrollTop = o.scrollHeight; })();</script>
+{% endif %}
+{% endblock %}

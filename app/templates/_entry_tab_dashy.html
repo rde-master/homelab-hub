@@ -1,0 +1,71 @@
+{# Reiter „Dashy“: wo der Eintrag auf den Dashboards steht, hinzufügen, entfernen. #}
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <p class="hint mt-0 max-w-2xl">
+    Erkannt wird ein Dashboard-Eintrag an seiner URL (Domainname oder Ziel-Adresse und Port). Adresse dieses Eintrags:
+    <code>{{ entry_url }}</code>
+  </p>
+  <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu laden</button>
+</div>
+
+{% for row in connections %}
+{% set c = row.connection %}
+<section class="subsection">
+  <h2 class="subsection-title">
+    {{ icon('layout-grid', 'size-4 text-base-content/60') }}{{ c.label }}
+    <a href="{{ u('/dashy/' ~ c.id ~ '/browse') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Ganzes Dashboard</a>
+  </h2>
+
+  {% if row.error %}
+    {% call ui.alert('warning', 'Dashboard nicht abrufbar') %}{{ row.error }}{% endcall %}
+  {% else %}
+    {% if row.places %}
+    <ul class="mb-4 divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
+      {% for p in row.places %}
+      <li class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+        {{ ui.dot_badge('vorhanden', 'success') }}
+        <span><span class="text-base-content/60">{{ p.page.name }} ›</span> {{ p.section.name or ('Sektion ' ~ (p.section_index + 1)) }}</span>
+        <span class="font-medium">{{ p.item.title }}</span>
+        <span class="font-mono text-xs text-base-content/50">{{ p.url }}</span>
+        {% if p.item.description %}<span class="text-xs text-base-content/60">„{{ p.item.description }}“</span>{% endif %}
+        {% if p.page.editable %}
+        <a href="{{ u('/dashy/' ~ c.id ~ '/item?file=' ~ (p.page.file | urlencode) ~ '&section=' ~ p.section_index ~ '&item=' ~ p.item_index ~ '&entry_tab=dashy&entry_id=' ~ entry.id) }}"
+           class="btn btn-ghost btn-xs ml-auto">{{ icon('pencil', 'size-3.5') }}Bearbeiten / verschieben</a>
+        <form method="post" action="{{ u('/dashy/' ~ c.id ~ '/remove') }}"
+              onsubmit="return confirm('Vom Dashboard entfernen?')">
+          <input type="hidden" name="entry_tab" value="dashy">
+          <input type="hidden" name="entry_id" value="{{ entry.id }}">
+          <input type="hidden" name="file" value="{{ p.page.file }}">
+          <input type="hidden" name="section_index" value="{{ p.section_index }}">
+          <input type="hidden" name="item_index" value="{{ p.item_index }}">
+          <input type="hidden" name="url" value="{{ p.url }}">
+          <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('trash-2', 'size-3.5') }}Entfernen</button>
+        </form>
+        {% else %}
+        <span class="ml-auto text-xs text-base-content/50">Seite nicht bearbeitbar</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint mb-4 mt-0">Noch nicht auf diesem Dashboard.</p>
+    {% endif %}
+
+    <form method="post" action="{{ u('/dashy/' ~ c.id ~ '/add') }}" class="flex flex-wrap items-end gap-3">
+      <input type="hidden" name="entry_id" value="{{ entry.id }}">
+      <input type="hidden" name="entry_tab" value="dashy">
+      <input type="hidden" name="icon_mode" value="favicon">
+      {% set targets = row.targets %}
+      {% set form_id = None %}
+      {% include "_dashy_target.html" %}
+      <label class="toggle-row py-0 pb-1.5">
+        <input type="checkbox" class="toggle toggle-primary toggle-sm" name="status_check" checked>
+        <span>Status-Check</span>
+      </label>
+      <button type="submit" class="btn btn-primary btn-soft btn-sm">{{ icon('plus') }}{{ 'Weiteres Mal hinzufügen' if row.places else 'Hinzufügen' }}</button>
+      <a href="{{ u('/dashy/' ~ c.id ~ '/add?entry_id=' ~ entry.id ~ '&entry_tab=dashy') }}" class="btn btn-ghost btn-sm">Mit Titel, Icon, Beschreibung …</a>
+    </form>
+  {% endif %}
+</section>
+{% else %}
+<p class="hint">Keine aktive Dashy-Verbindung — unter <a class="link" href="{{ u('/dashy') }}">Dashy</a> eine anlegen.</p>
+{% endfor %}

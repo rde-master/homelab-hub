@@ -1,0 +1,6 @@
+{# Reiter der Pi-hole-Seiten. Erwartet `tab` (overview / lists / domains). #}
+<div role="tablist" class="tabs tabs-box tabs-sm mb-6 w-fit">
+  <a role="tab" href="{{ u('/pihole') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'overview' }}">{{ icon('activity', 'size-4') }}Übersicht &amp; Sync</a>
+  <a role="tab" href="{{ u('/pihole/lists') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'lists' }}">{{ icon('shield-check', 'size-4') }}Blocklisten</a>
+  <a role="tab" href="{{ u('/pihole/domains') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'domains' }}">{{ icon('scroll-text', 'size-4') }}Allow- &amp; Denylist</a>
+</div>

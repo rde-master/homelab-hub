@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Einstellungen', 'Namensraum, automatischer Abgleich, Aufbewahrung, Sicherung und Zugang.') %}
+  <a href="{{ u('/selftest') }}" class="btn btn-sm">{{ icon('circle-check') }}Selbsttest</a>
+  <a href="#hub-sicherung" class="btn btn-ghost btn-sm">{{ icon('archive') }}Sicherung des Hubs</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% call ui.alert('warning', 'Domains bitte ausschließlich hier in Homelab Hub verwalten.') %}
+  Nimm keine Änderungen direkt in der Oberfläche von NPM oder Pi-hole vor — Homelab Hub hält
+  den Sollzustand und überschreibt abweichende Änderungen an den Zielsystemen beim
+  nächsten Abgleichlauf kommentarlos. Wer dort direkt einen verwalteten Host oder
+  DNS-Eintrag ändert, findet die Änderung nach dem nächsten Lauf wieder verworfen.
+{% endcall %}
+
+<form method="post" action="{{ u('/settings') }}" class="flex flex-col gap-6">
+  <section class="panel">
+    <div class="panel-header"><span class="flex items-center gap-2">{{ icon('globe', 'size-4 text-base-content/60') }}Namensraum</span></div>
+    <div class="panel-body">
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="managed_zone">Verwaltete Zone</label>
+          <input type="text" class="input w-full font-mono" id="managed_zone" name="managed_zone" value="{{ values.managed_zone }}" placeholder="int.beispiel.tld">
+          <p class="hint">
+            Domainnamen dürfen nur innerhalb dieser Zone angelegt werden (z.B.
+            <code>int.beispiel.tld</code> erlaubt <code>app.int.beispiel.tld</code>, aber
+            nicht <code>app.andere-zone.tld</code>). Leer lassen, wenn beliebige Namen
+            erlaubt sein sollen — sinnvoll, solange du noch ausprobierst.
+          </p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="host_prefix">Ebene für Maschinen</label>
+          <input type="text" class="input w-full font-mono" id="host_prefix" name="host_prefix" value="{{ values.host_prefix }}">
+          <p class="hint">
+            Optionales Präfix, das beim Anlegen einer neuen Maschine (Typ „Host“) als
+            Vorschlag im Namensfeld erscheint, z.B. um Server unter einer eigenen
+            Unter-Zone zu gruppieren. Rein komfortbezogen, keine Pflicht.
+          </p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="default_scheme">Standardschema</label>
+          <select class="select w-full" id="default_scheme" name="default_scheme">
+            <option value="http" {{ 'selected' if values.default_scheme == 'http' }}>http</option>
+            <option value="https" {{ 'selected' if values.default_scheme == 'https' }}>https</option>
+          </select>
+          <p class="hint">Vorbelegung für das Schema, wenn du einen neuen Dienst anlegst.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="default_port">Standardport</label>
+          <input type="number" class="input w-full font-mono" id="default_port" name="default_port" value="{{ values.default_port }}">
+          <p class="hint">Vorbelegung für den Port neuer Dienste. Beides lässt sich je Eintrag ändern.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header"><span class="flex items-center gap-2">{{ icon('refresh-cw', 'size-4 text-base-content/60') }}Automatischer Abgleich</span></div>
+    <div class="panel-body">
+      <div class="grid gap-x-6 md:grid-cols-3">
+        <div class="field">
+          <label class="field-label" for="sync_interval_minutes">Sync-Intervall (Minuten)</label>
+          <input type="number" class="input w-full" id="sync_interval_minutes" name="sync_interval_minutes" value="{{ values.sync_interval_minutes }}" min="1">
+          <p class="hint">Wie oft Homelab Hub automatisch abgleicht, sofern der Zeitplan aktiv ist.</p>
+        </div>
+        <div class="field">
+          <label class="toggle-row font-medium">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" id="schedule_enabled" name="schedule_enabled" {{ 'checked' if values.schedule_enabled == '1' }}>
+            <span>Zeitplan aktiv</span>
+          </label>
+          <p class="hint">
+            Solange aus, gleicht Homelab Hub nur ab, wenn du auf der Übersicht selbst auf
+            „Jetzt abgleichen“ klickst.
+          </p>
+        </div>
+        <div class="field">
+          <label class="toggle-row font-medium">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" id="dry_run" name="dry_run" {{ 'checked' if values.dry_run == '1' }}>
+            <span>Trockenlauf</span>
+          </label>
+          <p class="hint">
+            Solange aktiv (Vorgabe), schreibt kein Lauf etwas in NPM oder Pi-hole — jedes
+            Ergebnis unter „Läufe“ zeigt nur, was passieren <em>würde</em>. Für den Einstieg
+            empfohlen: erst ein paar Läufe beobachten, dann bewusst abschalten.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header"><span class="flex items-center gap-2">{{ icon('package-check', 'size-4 text-base-content/60') }}Update-Stand</span></div>
+    <div class="panel-body">
+      <div class="grid gap-x-6 md:grid-cols-3">
+        <div class="field">
+          <label class="field-label" for="update_refresh_minutes">Updates abrufen alle (Minuten)</label>
+          <input type="number" class="input w-full" id="update_refresh_minutes" name="update_refresh_minutes" value="{{ values.update_refresh_minutes }}" min="0">
+          <p class="hint">
+            So oft holt Homelab Hub im Hintergrund die Paket-Updates aus dem Update Dashboard und die
+            Image-Updates der Container aus Dockhand (mindestens 5). 0 schaltet den Abruf ab — dann lädt
+            nur noch der Knopf „Updates aktualisieren“.
+          </p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="github_refresh_hours">GitHub prüfen alle (Stunden)</label>
+          <input type="number" class="input w-full" id="github_refresh_hours" name="github_refresh_hours" value="{{ values.github_refresh_hours }}" min="0" max="168">
+          <p class="hint">
+            So oft sieht Homelab Hub bei Diensten mit hinterlegtem GitHub-Repository (Reiter „GitHub“) nach
+            einer neuen Version. 0 schaltet den Abruf ab — dann prüft nur noch „Jetzt prüfen“ am Dienst.
+          </p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="github_token">{{ 'Neues GitHub-Token (leer = unverändert)' if values.github_token else 'GitHub-Token (optional)' }}</label>
+          <input type="password" class="input w-full font-mono" id="github_token" name="github_token" autocomplete="new-password" placeholder="{{ '••••••••' if values.github_token else '' }}">
+          <p class="hint">
+            Nur nötig für private Repositories oder sehr viele Dienste: ohne Token erlaubt GitHub 60 Abfragen
+            je Stunde, mit Token 5000. Ein Token ohne jede Berechtigung genügt für öffentliche Repositories.
+          </p>
+          {% if values.github_token %}
+          <label class="toggle-row mt-1">
+            <input type="checkbox" class="checkbox checkbox-sm" name="github_token_clear">
+            <span>Token entfernen</span>
+          </label>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header"><span class="flex items-center gap-2">{{ icon('history', 'size-4 text-base-content/60') }}Aufbewahrung &amp; Sicherheit</span></div>
+    <div class="panel-body">
+      <div class="grid gap-x-6 md:grid-cols-3">
+        <div class="field">
+          <label class="field-label" for="run_retention_days">Aufbewahrung Läufe (Tage)</label>
+          <input type="number" class="input w-full" id="run_retention_days" name="run_retention_days" value="{{ values.run_retention_days }}" min="1">
+          <p class="hint">Läufe, die älter sind, werden automatisch aus der Historie gelöscht.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="audit_retention_days">Aufbewahrung Protokoll (Tage)</label>
+          <input type="number" class="input w-full" id="audit_retention_days" name="audit_retention_days" value="{{ values.audit_retention_days }}" min="1">
+          <p class="hint">Genauso für das Protokoll unter „Protokoll“.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="abort_threshold">Abbruchschwelle</label>
+          <input type="number" class="input w-full" id="abort_threshold" step="0.05" min="0" max="1" name="abort_threshold" value="{{ values.abort_threshold }}">
+          <p class="hint">
+            Schutz gegen eine beschädigte oder frisch aufgesetzte Datenbank: Würde ein
+            Lauf mehr als diesen Anteil aller bestehenden Zuordnungen löschen (0,5 =
+            die Hälfte), bricht er ohne jede Änderung ab, statt die Zielsysteme
+            leerzuräumen.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div>
+    <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+  </div>
+</form>
+
+<section class="panel mt-10" id="hub-sicherung">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('archive', 'size-4 text-base-content/60') }}Sicherung des Hubs</span>
+    <a href="{{ u('/settings/hub-backup/download') }}" class="btn btn-sm">{{ icon('download') }}Jetzt herunterladen</a>
+  </div>
+  <div class="panel-body">
+    <p class="hint mb-4 mt-0 text-sm">
+      Die Datenbank enthält alles: Einträge, Verbindungen (Zugangsdaten verschlüsselt), Einstellungen, Verlauf und die
+      Dashy-Sicherungen. <strong>Bewahre dazu den <code>SECRET_KEY</code> aus der Umgebung des Hubs getrennt auf</strong> —
+      ohne denselben Schlüssel lassen sich die Zugangsdaten einer zurückgespielten Datenbank nicht mehr lesen.
+    </p>
+    <form method="post" action="{{ u('/settings/hub-backup') }}">
+      <div class="grid gap-x-6 md:grid-cols-3">
+        <div class="field">
+          <label class="field-label" for="hub_backup_hours">Automatisch alle (Stunden)</label>
+          <input type="number" min="0" class="input w-full" id="hub_backup_hours" name="hub_backup_hours" value="{{ values.hub_backup_hours }}">
+          <p class="hint">0 schaltet die automatische Kopie ab.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="hub_backup_keep">Behalten</label>
+          <input type="number" min="1" class="input w-full" id="hub_backup_keep" name="hub_backup_keep" value="{{ values.hub_backup_keep }}">
+          <p class="hint">So viele Kopien bleiben im Ordner, ältere werden gelöscht.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="hub_backup_dir">Ordner</label>
+          <input type="text" class="input w-full font-mono" id="hub_backup_dir" name="hub_backup_dir" value="{{ values.hub_backup_dir }}" placeholder="{{ hub_backup_dir }}">
+          <p class="hint">Leer: <code>{{ hub_backup_dir if not values.hub_backup_dir else 'backups neben der Datenbank' }}</code>.
+            Sinnvoll ist ein Ordner auf einem anderen Gerät, z.B. eine in den Container eingehängte NAS-Freigabe.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button>
+        <button type="submit" name="action" value="now" class="btn btn-sm">{{ icon('archive') }}Speichern und jetzt in den Ordner sichern</button>
+      </div>
+    </form>
+
+    {% if hub_copies %}
+    <div class="mt-5 overflow-x-auto rounded-box border border-base-300">
+      <table class="data-table">
+        <thead><tr><th>Kopie</th><th>Stand vom</th><th>Größe</th><th></th></tr></thead>
+        <tbody>
+        {% for c in hub_copies %}
+          <tr>
+            <td class="font-mono text-xs">{{ c.name }}</td>
+            <td class="text-sm tabular-nums">{{ c.created_at | dt }}</td>
+            <td class="text-sm tabular-nums">{{ c.bytes | bytes }}</td>
+            <td class="text-end"><a href="{{ u('/settings/hub-backup/download?name=' ~ c.name) }}" class="btn btn-ghost btn-xs">{{ icon('download', 'size-3.5') }}Herunterladen</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="hint mt-4">Noch keine Kopie im Ordner <code>{{ hub_backup_dir }}</code>.</p>
+    {% endif %}
+    <details class="mt-4 text-sm">
+      <summary class="cursor-pointer text-base-content/70 hover:text-primary">So spielst du eine Sicherung zurück</summary>
+      <ol class="mt-2 list-decimal space-y-1 pl-5 text-base-content/80">
+        <li>Hub stoppen (<code>docker compose stop</code>).</li>
+        <li>Die Sicherungsdatei an die Stelle der Datenbank legen (im Datenordner: <code>domainhub.db</code>).</li>
+        <li>Mit <strong>demselben</strong> <code>SECRET_KEY</code> wieder starten.</li>
+      </ol>
+      <p class="hint">Bewusst kein Knopf dafür: Im laufenden Betrieb die eigene Datenbank auszutauschen wäre riskant.</p>
+    </details>
+  </div>
+</section>
+
+<section class="panel mt-10">
+  <div class="panel-header"><span class="flex items-center gap-2">{{ icon('key-round', 'size-4 text-base-content/60') }}Zugang</span></div>
+  <div class="panel-body">
+    <p class="hint mb-5 mt-0 text-sm">
+      Genau ein Benutzer verwaltet Homelab Hub. Änderungen wirken erst nach erneuter
+      Anmeldung — bestehende Sitzungen werden bei einer Passwortänderung sofort ungültig.
+    </p>
+    <form method="post" action="{{ u('/settings/access') }}">
+      <div class="form-grid">
+        <div class="field">
+          <label class="field-label" for="new_username">Neuer Benutzername</label>
+          <input type="text" class="input w-full" id="new_username" name="new_username">
+          <p class="hint">Leer lassen, um den aktuellen Benutzernamen zu behalten.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new_password">Neues Passwort</label>
+          <input type="password" class="input w-full" id="new_password" name="new_password" minlength="12">
+          <p class="hint">Mindestens 12 Zeichen. Leer lassen, um das aktuelle Passwort zu behalten.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="current_password">Aktuelles Passwort</label>
+          <input type="password" class="input w-full" id="current_password" name="current_password" required>
+          <p class="hint">Zur Bestätigung immer erforderlich, auch für die Namensänderung allein.</p>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Zugang ändern</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

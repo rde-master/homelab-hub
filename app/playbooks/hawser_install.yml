@@ -1,0 +1,111 @@
+# Eingebautes Playbook von Homelab Hub: installiert Hawser, den Agenten von
+# Dockhand (https://github.com/Finsys/hawser), als Docker-Container.
+# Docker muss schon laufen (sonst zuerst „Docker installieren“).
+#
+# Homelab Hub setzt beim Start aus dem Reiter „Docker & Proxmox“:
+#   hawser_token       Token, mit dem Dockhand und Hawser sich erkennen (Pflicht)
+#   hawser_mode        "standard" (Dockhand verbindet sich zum Agenten, Port)
+#                      oder "edge" (Agent verbindet sich per WebSocket zu Dockhand)
+#   hawser_port        Port im Standard-Modus (Standard 2376)
+#   hawser_server_url  Edge: wss://<dockhand>/api/hawser/connect
+#   hawser_agent_name  Name des Agenten (Standard: Hostname)
+- name: Hawser (Dockhand-Agent) installieren
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    hawser_mode: standard
+    hawser_port: 2376
+    hawser_version: latest
+    hawser_image: "ghcr.io/finsys/hawser:{{ hawser_version }}"
+    hawser_stacks_dir: /opt/hawser-stacks
+    hawser_config_dir: /etc/hawser
+    hawser_server_url: ""
+    hawser_agent_name: "{{ inventory_hostname }}"
+  tasks:
+    - name: Token vorhanden
+      ansible.builtin.assert:
+        that:
+          - hawser_token is defined
+          - hawser_token | length >= 16
+          - hawser_mode in ["standard", "edge"]
+          - hawser_mode == "standard" or hawser_server_url is match("wss?://")
+        fail_msg: "hawser_token (mind. 16 Zeichen) fehlt, oder hawser_server_url ist im Edge-Modus nicht ws:// bzw. wss://"
+        quiet: true
+
+    - name: Docker vorhanden
+      ansible.builtin.command: docker info --format "{{ '{{' }}.ServerVersion{{ '}}' }}"
+      register: docker_info
+      changed_when: false
+      failed_when: docker_info.rc != 0
+
+    - name: Ordner für Stacks und Konfiguration
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: "{{ hawser_stacks_dir }}", mode: "0755"}
+        - {path: "{{ hawser_config_dir }}", mode: "0700"}
+
+    - name: Umgebungsdatei mit Token (nur root lesbar)
+      ansible.builtin.copy:
+        dest: "{{ hawser_config_dir }}/hawser.env"
+        mode: "0600"
+        content: |
+          TOKEN={{ hawser_token }}
+          STACKS_DIR={{ hawser_stacks_dir }}
+          AGENT_NAME={{ hawser_agent_name }}
+          {% if hawser_mode == 'edge' %}
+          DOCKHAND_SERVER_URL={{ hawser_server_url }}
+          {% else %}
+          PORT={{ hawser_port }}
+          {% endif %}
+      no_log: true
+      register: hawser_env
+
+    - name: Image laden
+      ansible.builtin.command: docker pull {{ hawser_image }}
+      register: hawser_pull
+      changed_when: "'Downloaded newer image' in hawser_pull.stdout"
+
+    - name: Laufenden Container prüfen
+      ansible.builtin.command: docker inspect --format "{{ '{{' }}.Image{{ '}}' }}" hawser
+      register: hawser_current
+      changed_when: false
+      failed_when: false
+
+    - name: Alten Container entfernen
+      ansible.builtin.command: docker rm -f hawser
+      when: hawser_current.rc == 0 and (hawser_env.changed or hawser_pull.changed)
+
+    - name: Hawser starten
+      ansible.builtin.command: >-
+        docker run -d --name hawser --restart unless-stopped
+        --env-file {{ hawser_config_dir }}/hawser.env
+        -v /var/run/docker.sock:/var/run/docker.sock
+        -v {{ hawser_stacks_dir }}:{{ hawser_stacks_dir }}
+        {% if hawser_mode == 'standard' %}-p {{ hawser_port }}:{{ hawser_port }}{% endif %}
+        {{ hawser_image }}
+      when: hawser_current.rc != 0 or hawser_env.changed or hawser_pull.changed
+
+    - name: Auf den Agenten warten (Standard-Modus)
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ hawser_port }}/_hawser/health"
+        status_code: 200
+      register: hawser_health
+      retries: 10
+      delay: 3
+      until: hawser_health.status == 200
+      when: hawser_mode == "standard"
+
+    - name: Container-Protokoll (letzte Zeilen)
+      ansible.builtin.command: docker logs --tail 15 hawser
+      register: hawser_logs
+      changed_when: false
+
+    - name: Ergebnis
+      ansible.builtin.debug:
+        msg:
+          - "Hawser läuft im {{ 'Edge' if hawser_mode == 'edge' else 'Standard' }}-Modus{{ ' auf Port ' ~ hawser_port if hawser_mode == 'standard' else '' }} (Docker {{ docker_info.stdout }})"
+          - "{{ hawser_logs.stdout_lines + hawser_logs.stderr_lines }}"

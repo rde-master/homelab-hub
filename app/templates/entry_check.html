@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Prüfung auf Zielen — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Prüfung auf den Zielen', sub=entry.name) %}
+  <a href="{{ u('/entries/' ~ entry.id) }}" class="btn btn-sm btn-ghost">{{ icon('arrow-left') }}Zum Eintrag</a>
+  <a href="{{ u('/entries/' ~ entry.id ~ '/check') }}" class="btn btn-sm btn-primary btn-soft">{{ icon('search') }}Erneut prüfen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% if is_new %}
+{% call ui.alert('success') %}Eintrag angelegt.{% endcall %}
+{% endif %}
+
+{% for e in result.errors %}
+{% call ui.alert('warning', 'Ziel nicht prüfbar') %}{{ e }}{% endcall %}
+{% endfor %}
+
+{% if not result.findings %}
+{% call ui.alert('info') %}
+  {% if result.checked %}Auf {{ result.checked }} Ziel(en) wurde nichts unter diesem Namen gefunden — der nächste Lauf legt den Eintrag neu an.
+  {% else %}Es gibt kein aktives, zuständiges Ziel für diesen Eintrag.{% endif %}
+{% endcall %}
+{% else %}
+{% if is_new %}
+{% call ui.alert('warning', 'Es gibt diesen Namen schon auf einem Ziel') %}
+  Ohne Verknüpfung legt der nächste Lauf ein zweites Objekt an oder scheitert am vorhandenen. Bitte entscheiden:
+  <strong>Verknüpfen</strong> lässt die Werte dieses Eintrags gelten (der nächste Lauf passt das Ziel an),
+  <strong>Werte übernehmen</strong> holt die Werte des Ziels in den Eintrag.
+{% endcall %}
+{% endif %}
+<div class="panel mb-6">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th>Ziel</th><th>Vorhandenes Objekt</th><th>Status</th><th>Abweichung (Soll → Ist)</th><th class="text-end">Aktion</th></tr></thead>
+      <tbody>
+      {% for f in result.findings %}
+        <tr>
+          <td>{{ f.target_label }} <span class="text-xs text-base-content/50">{{ f.kind }}</span></td>
+          <td class="font-mono text-xs">{{ f.remote_name }}</td>
+          <td>
+            {% if f.linked %}{{ ui.dot_badge('verknüpft', 'success') }}
+            {% elif f.owner_name %}{{ ui.dot_badge('verwaltet von ' ~ f.owner_name, 'warning') }}
+            {% else %}{{ ui.dot_badge('nicht verknüpft', 'warning') }}{% endif %}
+          </td>
+          <td class="text-sm">
+            {% for d in f.diffs %}
+            <div><span class="text-base-content/60">{{ d.label }}:</span>
+              <span class="font-mono">{{ d.soll|truncate(40) }}</span> → <span class="font-mono">{{ d.ist|truncate(40) }}</span></div>
+            {% else %}<span class="text-base-content/50">identisch</span>{% endfor %}
+          </td>
+          <td class="text-end">
+            {% if not f.linked and not f.owner_name %}
+            <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/check/link') }}" class="inline-flex gap-1">
+              <input type="hidden" name="target_id" value="{{ f.target_id }}">
+              <input type="hidden" name="remote_id" value="{{ f.remote_id }}">
+              <button name="mode" value="link" class="btn btn-primary btn-soft btn-xs" type="submit">{{ icon('link', 'size-3.5') }}Verknüpfen</button>
+              {% if f.diffs %}<button name="mode" value="pull" class="btn btn-ghost btn-xs" type="submit">{{ icon('import', 'size-3.5') }}Werte übernehmen</button>{% endif %}
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

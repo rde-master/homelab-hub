@@ -1,0 +1,44 @@
+{# Zeile „Update-Stand“ mit Knopf zum Auffrischen. Erwartet `updates` (update_status.status)
+   und `update_next` (Seite, auf die der Knopf zurückführt). #}
+<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/60">
+  {{ icon('package-check', 'size-3.5') }}
+  <span>
+    Update-Stand:
+    {% if not updates.configured %}
+      weder <a class="link link-hover" href="{{ u('/dashboards') }}">Update Dashboard</a> noch
+      <a class="link link-hover" href="{{ u('/dockhand') }}">Dockhand</a> eingerichtet
+    {% elif not updates.loaded %}
+      wird gerade geladen — Seite gleich neu laden
+    {% else %}
+      {{ updates.age }} · {{ updates.systems }} System{{ 'e' if updates.systems != 1 }} im Update Dashboard,
+      {{ updates.environments }} Docker-Umgebung{{ 'en' if updates.environments != 1 }} in Dockhand
+    {% endif %}
+  </span>
+  {% if updates.configured %}
+  <form method="post" action="{{ u('/update-status/refresh?next=' ~ update_next) }}" data-progress="Updates aktualisieren">
+    <button type="submit" class="btn btn-ghost btn-xs">{{ icon('refresh-cw', 'size-3.5') }}Updates aktualisieren</button>
+  </form>
+  {% endif %}
+</div>
+{% if updates.unassigned_systems or updates.unassigned_environments %}
+<details class="mt-1 text-xs text-base-content/60">
+  <summary class="cursor-pointer">
+    Updates ohne Maschine im Hub:
+    {% if updates.unassigned_systems %}{{ updates.unassigned_systems | length }} System{{ 'e' if updates.unassigned_systems | length != 1 }}{% endif %}{% if updates.unassigned_systems and updates.unassigned_environments %}, {% endif %}
+    {% if updates.unassigned_environments %}{{ updates.unassigned_environments | length }} Docker-Umgebung{{ 'en' if updates.unassigned_environments | length != 1 }}{% endif %}
+  </summary>
+  <p class="mt-1.5"><a class="btn btn-primary btn-soft btn-xs" href="{{ u('/updates/assign') }}">{{ icon('shuffle', 'size-3.5') }}Jetzt zuordnen</a></p>
+  <div class="mt-1.5 space-y-1.5 leading-relaxed">
+    {% if updates.unassigned_systems %}
+    <p><span class="font-medium text-base-content/80">Update Dashboard:</span>
+      {% for s in updates.unassigned_systems %}{{ s.name }} ({{ s.count }}){{ ', ' if not loop.last }}{% endfor %}.
+      Zugeordnet wird über den Hostnamen des Systems: Er muss dem Namen oder der Adresse einer Maschine im Hub entsprechen.</p>
+    {% endif %}
+    {% if updates.unassigned_environments %}
+    <p><span class="font-medium text-base-content/80">Dockhand:</span>
+      {% for e in updates.unassigned_environments %}{{ e.name }} ({{ e.count }}){{ ', ' if not loop.last }}{% endfor %}.
+      Zugeordnet wird über „Läuft Docker“ an der Maschine, sonst über die Adresse der Umgebung in Dockhand.</p>
+    {% endif %}
+  </div>
+</details>
+{% endif %}

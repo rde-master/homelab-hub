@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Lauf {{ run.id }} — Homelab Hub{% endblock %}
+{% block head %}{% if active %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+{% call ui.header('Lauf ' ~ run.id) %}
+  <a href="{{ u('/runs') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}zurück zur Liste</a>
+{% endcall %}
+
+<div class="panel mb-6 grid grid-cols-2 gap-px overflow-hidden bg-base-300 sm:grid-cols-3 lg:grid-cols-5">
+  {% for label, value in [
+    ('Gestartet', run.started_at | dt),
+    ('Beendet', (run.finished_at | dt) or '—'),
+    ('Auslöser', run.trigger),
+  ] %}
+  <div class="bg-base-100 p-4">
+    <div class="text-xs font-medium text-base-content/50">{{ label }}</div>
+    <div class="mt-1 truncate text-sm font-medium tabular-nums">{{ value }}</div>
+  </div>
+  {% endfor %}
+  <div class="bg-base-100 p-4">
+    <div class="text-xs font-medium text-base-content/50">Status</div>
+    <div class="mt-1">{{ ui.run_status_badge(run.status) }}</div>
+  </div>
+  <div class="bg-base-100 p-4">
+    <div class="text-xs font-medium text-base-content/50">Trockenlauf</div>
+    <div class="mt-1 text-sm">{{ ui.yesno(run.dry_run) }}</div>
+  </div>
+</div>
+
+{% if run.summary %}
+{% call ui.kpis() %}
+  {% for k, v in run.summary.items() %}
+  {{ ui.kpi(k, v, tone='error' if k == 'errors' and v else 'neutral') }}
+  {% endfor %}
+{% endcall %}
+{% endif %}
+
+<div class="panel">
+  <div class="panel-header">
+    <span>Aktionen</span>
+    {{ ui.filter('#actions-table') }}
+  </div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="actions-table">
+      <thead>
+        <tr><th>Zeit</th><th>Ziel</th><th>Eintrag</th><th>Aktion</th><th>Status</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+      {% for a in actions %}
+        <tr>
+          <td class="text-xs whitespace-nowrap text-base-content/60 tabular-nums" data-sort-value="{{ a.created_at }}">{{ a.created_at | dt }}</td>
+          <td>{{ a.target_label or '—' }}</td>
+          <td class="font-medium">{{ a.entry_name or '—' }}</td>
+          <td><code class="rounded bg-base-200 px-1.5 py-0.5 text-xs">{{ a.action }}</code></td>
+          <td>{{ ui.action_status_badge(a.status) }}</td>
+          <td class="text-xs text-base-content/60">{{ a.detail }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty-row">Keine Aktionen.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

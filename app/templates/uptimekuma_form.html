@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Uptime Kuma bearbeiten' if connection else 'Uptime Kuma verbinden' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Uptime Kuma bearbeiten' if connection else 'Uptime Kuma verbinden', sub=connection.url if connection else None) }}
+{{ ui.flash(msg, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/uptimekuma/' ~ connection.id) if connection else u('/uptimekuma/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ connection.label if connection else '' }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="url">Adresse</label>
+        <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ connection.url if connection else '' }}"
+               placeholder="http://192.168.1.20:3001" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="username">Benutzername</label>
+        <input type="text" class="input w-full" id="username" name="username" value="{{ connection.username if connection else '' }}" autocomplete="off">
+      </div>
+      <div class="field">
+        <label class="field-label" for="secret">{{ 'Neues Passwort (leer = unverändert)' if connection and connection.secret else 'Passwort' }}</label>
+        <input type="password" class="input w-full" id="secret" name="secret" placeholder="{{ '••••••••' if connection and connection.secret else '' }}" autocomplete="new-password">
+      </div>
+    </div>
+    {% if connection and connection.secret %}
+    <label class="toggle-row -mt-3 mb-3">
+      <input type="checkbox" class="toggle toggle-sm" name="clear_secret">
+      <span>gespeichertes Passwort entfernen (nur noch lesend über den API-Key)</span>
+    </label>
+    {% endif %}
+    <p class="hint -mt-3 mb-5">
+      Nur zum <strong>Anlegen von Monitoren</strong> (und um pausierte Monitore zu sehen) nötig: Homelab Hub meldet
+      sich dann wie die Weboberfläche an (Socket.IO) — Uptime Kuma hat dafür keine REST-API, und ein API-Key gilt
+      dort nicht. Das Konto darf <strong>keine Zwei-Faktor-Anmeldung</strong> haben. Leer lassen, wenn Homelab Hub
+      nur Status anzeigen, vergleichen und verknüpfen soll.
+    </p>
+
+    <div class="field">
+      <label class="field-label" for="api_key">{{ 'Neuer API-Key (leer = unverändert)' if connection and connection.api_key else 'API-Key' }}</label>
+      <input type="password" class="input w-full font-mono" id="api_key" name="api_key" placeholder="{{ '••••••••' if connection and connection.api_key else 'uk1_…' }}">
+      <p class="hint">
+        Für Status, Vergleich und Verknüpfen (<code>/metrics</code>). Pflicht, sobald in Uptime Kuma unter
+        <em>Einstellungen → API-Keys</em> ein Key existiert — ab dann nimmt <code>/metrics</code> keine
+        Benutzeranmeldung mehr an. Gibt es dort keine API-Keys, genügen Benutzername und Passwort.
+      </p>
+      {% if connection and connection.api_key %}
+      <label class="toggle-row mt-1">
+        <input type="checkbox" class="toggle toggle-sm" name="clear_api_key">
+        <span>gespeicherten API-Key entfernen</span>
+      </label>
+      {% endif %}
+    </div>
+
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="verify_tls" name="verify_tls" {{ 'checked' if connection and connection.verify_tls }}>
+      <span>TLS-Zertifikat prüfen</span>
+    </label>
+    {% if connection %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if connection.enabled }}>
+      <span>aktiv <span class="text-base-content/50">(deaktiviert: kein Status in Übersicht und Topologie)</span></span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/uptimekuma') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if connection %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <a href="{{ u('/uptimekuma/' ~ connection.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-sm w-full justify-start">{{ icon('shuffle') }}Vergleichen</a>
+      <form method="post" action="{{ u('/uptimekuma/' ~ connection.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}Verbindung prüfen</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/uptimekuma/' ~ connection.id ~ '/delete') }}"
+            onsubmit="return confirm('Verbindung wirklich löschen? Die Monitore in Uptime Kuma bleiben unverändert.')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

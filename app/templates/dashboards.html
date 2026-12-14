@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Update-Dashboard — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Verbindung zu einem <a href="https://github.com/TheDuffman85/linux-update-dashboard" target="_blank" rel="noopener" class="link">Linux Update Dashboard</a>.
+  Kein automatischer Abgleich: Homelab Hub prüft auf Anfrage, ob ein eigener Maschinen-Eintrag dort schon
+  unter Hostname oder IP existiert, und bietet Anlegen bzw. Umstellen auf den Domainnamen nur per Klick an.
+{% endset %}
+{% call ui.header('Update-Dashboard', lead) %}
+  <a href="{{ u('/dashboards/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Dashboard verbinden</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+{% if kpis %}{{ ui.kpis(kpis) }}{% endif %}
+
+{% for c in dashboards if c.enabled and not c.api_token %}
+{% call ui.alert('info', c.label ~ ': ohne API-Token') %}
+  Der Hub meldet sich mit Benutzername und Passwort an, um den Update-Stand zu lesen. Das Dashboard erlaubt nur 5 Anmeldungen
+  pro Minute; mit einem API-Token (im Dashboard unter Einstellungen → API-Tokens, „read-only“ genügt) entfällt die Anmeldung.
+  <a class="link" href="{{ u('/dashboards/' ~ c.id) }}">Token eintragen</a>
+{% endcall %}
+{% endfor %}
+{% call ui.tiles() %}
+  {% for c in dashboards %}
+  {% call ui.tile(c.label, href='/dashboards/' ~ c.id ~ '/browse', ic='package-check', tone='warning', sub=c.url, enabled=c.enabled,
+                  facts=[('TLS-Prüfung', ui.yesno(c.verify_tls)), ('Anmeldung', ('API-Token' if c.api_token else '') ~ (' + ' if c.api_token and c.username else '') ~ ('Benutzer' if c.username else ''))]) %}
+    <a href="{{ u('/dashboards/' ~ c.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('shuffle', 'size-3.5') }}Vergleichen</a>
+    <a href="{{ u('/dashboards/' ~ c.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% if not dashboards %}
+{% call ui.tile_empty('Noch kein Dashboard verbunden.', 'package-check') %}{% endcall %}
+{% endif %}
+{% endblock %}

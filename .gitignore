@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*.db
+*.db-journal
+.env
+.venv/
+venv/
+frontend/.bin/
+findings npm api.md

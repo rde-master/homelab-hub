@@ -1,0 +1,73 @@
+{# Reiter „Abhängigkeiten“: was der Eintrag braucht, wer ihn braucht. Erwartet `entry`, `dep`. #}
+<div class="mb-4">
+  <p class="hint mt-0 max-w-3xl">
+    Was braucht {{ 'dieser Dienst' if is_service else 'diese Maschine' }}, um zu funktionieren? Fällt etwas davon aus, zeigt der Hub hier „betroffen“ —
+    und meldet den Ausfall einmal bei der Ursache („betrifft auch …“) statt für jede Folge einzeln.
+  </p>
+</div>
+
+<section class="subsection">
+  <h2 class="subsection-title">{{ icon('waypoints', 'size-4 text-base-content/60') }}Braucht
+    <span class="badge badge-ghost badge-sm ml-2">{{ dep.needs | length }}</span></h2>
+  {% if is_service and host %}
+  <p class="mb-3 text-sm text-base-content/70">Immer dabei, ohne Eintrag: die Maschine, auf der der Dienst läuft —
+    <a href="{{ u('/entries/' ~ host.id) }}#abhaengig" class="link link-hover font-medium">{{ host.name }}</a>.</p>
+  {% endif %}
+  {% if dep.needs %}
+  <ul class="mb-4 divide-y divide-base-300 rounded-box border border-base-300">
+    {% for n in dep.needs %}
+    <li class="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+      <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-base-200 text-base-content/70">{{ icon('server' if n.type == 'host' else 'globe', 'size-4') }}</span>
+      <a href="{{ u('/entries/' ~ n.id) }}#abhaengig" class="min-w-0 flex-1 truncate font-medium hover:text-primary">{{ n.name }}</a>
+      <span class="text-xs text-base-content/50">{{ n.kind }}{{ ' · deaktiviert' if not n.enabled }}</span>
+      <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/dependencies') }}">
+        <input type="hidden" name="remove" value="{{ n.id }}">
+        <button type="submit" class="btn btn-ghost btn-xs" title="Abhängigkeit entfernen">{{ icon('x', 'size-3.5') }}entfernen</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint mt-0">Noch nichts eingetragen.</p>
+  {% endif %}
+  {% if dep.choices %}
+  <form method="post" action="{{ u('/entries/' ~ entry.id ~ '/dependencies') }}" class="field mb-0">
+    <label class="field-label" for="dep-needs">Abhängigkeit eintragen</label>
+    <div class="flex flex-wrap gap-2">
+      <select class="select select-sm w-full md:w-[30rem]" id="dep-needs" name="needs" required>
+        <option value="">— auswählen, was gebraucht wird —</option>
+        <optgroup label="Maschinen">
+          {% for c in dep.choices if c.type == 'host' %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Dienste">
+          {% for c in dep.choices if c.type == 'service' %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </optgroup>
+      </select>
+      <button type="submit" class="btn btn-sm">{{ icon('plus', 'size-3.5') }}Eintragen</button>
+    </div>
+    <p class="hint">Zur Auswahl steht alles, was nicht selbst schon von diesem Eintrag abhängt — ein Kreis lässt sich nicht eintragen.</p>
+  </form>
+  {% endif %}
+</section>
+
+<section class="subsection">
+  <h2 class="subsection-title">{{ icon('triangle-alert', 'size-4 text-base-content/60') }}Wird gebraucht von
+    <span class="badge badge-ghost badge-sm ml-2">{{ (dep.needed_by | length) + (dep.also | length) }}</span></h2>
+  {% if dep.needed_by or dep.also %}
+  <div class="flex flex-wrap gap-2 text-sm">
+    {% for n in dep.needed_by %}
+    <a href="{{ u('/entries/' ~ n.id) }}#abhaengig" class="inline-flex items-center gap-1.5 rounded-md bg-base-200 px-2 py-1 hover:text-primary">
+      {{ icon('server' if n.type == 'host' else 'globe', 'size-3.5 opacity-60') }}{{ n.name }}</a>
+    {% endfor %}
+    {% for n in dep.also %}
+    <a href="{{ u('/entries/' ~ n.id) }}#abhaengig" class="inline-flex items-center gap-1.5 rounded-md border border-dashed border-base-300 px-2 py-1 text-base-content/70 hover:text-primary"
+       title="mittelbar — über einen der anderen">{{ icon('server' if n.type == 'host' else 'globe', 'size-3.5 opacity-60') }}{{ n.name }}</a>
+    {% endfor %}
+  </div>
+  <p class="hint">Das alles ist mit betroffen, wenn {{ entry.name }} ausfällt{% if dep.also %} — gestrichelt, was nur mittelbar daran hängt{% endif %}.
+    {% if not is_service %}Dienste auf dieser Maschine zählen ohnehin dazu.{% endif %}</p>
+  {% else %}
+  <p class="hint mt-0">Niemand hat eingetragen, dass er {{ 'diesen Dienst' if is_service else 'diese Maschine' }} braucht.{% if not is_service %}
+    Dienste auf dieser Maschine zählen ohnehin als abhängig.{% endif %}</p>
+  {% endif %}
+</section>

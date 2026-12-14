@@ -1,0 +1,142 @@
+{# Stand aller Pi-holes — wird von /pihole nachgeladen. #}
+{% if master_error %}
+{% call ui.alert('error', 'Master nicht abrufbar') %}{{ master_error }} — Abweichungen der Replikas lassen sich so nicht bestimmen.{% endcall %}
+{% endif %}
+<div class="grid gap-4 lg:grid-cols-2">
+{% for row in rows %}
+{% set t = row.target %}
+<article class="panel flex flex-col">
+  <header class="flex flex-wrap items-center gap-3 border-b border-base-300 px-5 py-3.5">
+    <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-error/10 text-error">{{ icon('network', 'size-4') }}</span>
+    <div class="min-w-0">
+      <a href="{{ u('/targets/' ~ t.id) }}" class="font-semibold hover:text-primary">{{ t.label }}</a>
+      <div class="truncate font-mono text-xs text-base-content/50">{{ t.url }}</div>
+    </div>
+    <span class="ml-auto">
+      {% if row.role == 'master' %}<span class="badge badge-primary gap-1">{{ icon('shield-check', 'size-3.5') }}Master</span>
+      {% elif row.role == 'replica' %}<span class="badge badge-soft badge-info">Replika</span>
+      {% elif row.role == 'excluded' %}<span class="badge badge-ghost">nicht synchronisiert</span>
+      {% else %}<span class="badge badge-ghost">Ziel deaktiviert</span>{% endif %}
+    </span>
+  </header>
+
+  {% if row.skipped %}
+  <p class="hint px-5 py-4">Deaktivierte Ziele werden nicht abgefragt.</p>
+  {% elif row.error %}
+  <div class="p-5">{% call ui.alert('error', 'Nicht abrufbar') %}{{ row.error }}{% endcall %}</div>
+  {% else %}
+  <div class="grid flex-1 divide-y divide-base-300">
+    {# --- Pi-hole selbst --- #}
+    {% set v = row.version %}
+    <div class="flex flex-wrap items-start gap-3 px-5 py-3.5 text-sm">
+      <div class="w-28 shrink-0 font-medium text-base-content/70">Pi-hole</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {% if v.outdated %}{{ ui.dot_badge('Update verfügbar', 'warning') }}
+          {% elif v.components | selectattr('remote') | list or v.docker_remote %}{{ ui.dot_badge('aktuell', 'success') }}
+          {% else %}{{ ui.dot_badge('Stand unbekannt', 'neutral') }}{% endif %}
+          {% for c in v.components %}
+          <span class="font-mono text-xs" title="{{ c.label }}{{ (' — neueste: ' ~ c.remote) if c.remote }}">
+            {{ c.label }} {{ c.local }}{% if c.outdated %} <span class="text-warning">→ {{ c.remote }}</span>{% endif %}
+          </span>
+          {% endfor %}
+        </div>
+        {% if v.docker %}
+        <div class="mt-1 text-xs text-base-content/60">
+          Docker-Image <span class="font-mono">{{ v.docker }}</span>{% if v.docker_outdated %} <span class="font-mono text-warning">→ {{ v.docker_remote }}</span>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="shrink-0">
+        {% if v.docker %}
+          {% if v.outdated %}
+          <span class="text-xs text-base-content/60" title="In Docker wird Pi-hole über ein neues Image aktualisiert (docker compose pull &amp;&amp; up -d).">
+            neues Image ziehen{% if dockhand_enabled %} · <a class="link" href="{{ u('/dockhand') }}">Dockhand</a>{% endif %}
+          </span>
+          {% endif %}
+        {% else %}
+          {% set can_update = row.host_entry and credential_id %}
+          <form method="post" action="{{ u('/pihole/update') }}"
+                onsubmit="return confirm('Pi-hole auf {{ t.label }} mit „pihole -up“ aktualisieren? DNS ist dabei kurz nicht verfügbar.')">
+            <input type="hidden" name="target_id" value="{{ t.id }}">
+            <button type="submit" class="btn btn-xs {{ 'btn-warning btn-soft' if v.outdated else 'btn-ghost' }}" {{ 'disabled' if not can_update }}
+                    title="{{ ('pihole -up auf ' ~ row.host_entry.name) if can_update else ('Keine Maschine zugeordnet' if not row.host_entry else 'Keine SSH-Zugangsdaten ausgewählt') ~ ' — siehe Einstellungen' }}">
+              {{ icon('package-check', 'size-3.5') }}Pi-hole aktualisieren
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    {# --- Blocklisten / Gravity --- #}
+    <div class="flex flex-wrap items-start gap-3 px-5 py-3.5 text-sm">
+      <div class="w-28 shrink-0 font-medium text-base-content/70">Blocklisten</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {% if row.gravity_age_days is none %}{{ ui.dot_badge('Gravity unbekannt', 'neutral') }}
+          {% elif row.gravity_stale %}{{ ui.dot_badge('veraltet', 'warning') }}
+          {% else %}{{ ui.dot_badge('aktuell', 'success') }}{% endif %}
+          <span class="text-xs text-base-content/70">
+            {{ row.lists_enabled }} von {{ row.lists_total }} Listen aktiv
+            {% if row.gravity_domains is not none %} · {{ '{:,}'.format(row.gravity_domains).replace(',', '.') }} Domains blockiert{% endif %}
+          </span>
+        </div>
+        <div class="mt-1 text-xs text-base-content/60">
+          {% if row.gravity_last_text %}Gravity zuletzt {{ row.gravity_last_text }} (vor {{ '%.0f' | format(row.gravity_age_days) if row.gravity_age_days >= 1 else 'weniger als einem' }} Tag{{ 'en' if row.gravity_age_days >= 2 }}){% else %}Gravity-Stand unbekannt{% endif %}
+        </div>
+        {% if row.lists_failed %}
+        <details class="mt-1 text-xs">
+          <summary class="cursor-pointer text-warning">{{ row.lists_failed | length }} Liste{{ 'n' if row.lists_failed | length != 1 }} beim letzten Laden nicht erreichbar</summary>
+          <ul class="mt-1 space-y-0.5 font-mono text-base-content/60">{% for a in row.lists_failed %}<li class="break-all">{{ a }}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
+      </div>
+      <div class="shrink-0">
+        {% if row.gravity_job %}
+        <a href="{{ u('/pihole/jobs/' ~ row.gravity_job.id) }}" class="btn btn-ghost btn-xs"><span class="loading loading-spinner loading-xs"></span>läuft …</a>
+        {% else %}
+        <form method="post" action="{{ u('/pihole/gravity') }}">
+          <input type="hidden" name="target_id" value="{{ t.id }}">
+          <button type="submit" class="btn btn-xs {{ 'btn-warning btn-soft' if row.gravity_stale or row.lists_failed else 'btn-ghost' }}"
+                  title="Blocklisten neu laden (pihole -g)">{{ icon('refresh-cw', 'size-3.5') }}Gravity aktualisieren</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    {# --- Sync --- #}
+    <div class="flex flex-wrap items-start gap-3 px-5 py-3.5 text-sm">
+      <div class="w-28 shrink-0 font-medium text-base-content/70">Sync</div>
+      <div class="min-w-0 flex-1">
+        {% if row.role == 'master' %}
+          <span class="text-xs text-base-content/70">Quelle für {{ replicas | length }} Replika{{ 's' if replicas | length != 1 }}{% if items %} · überträgt {{ items | length }} Bereich{{ 'e' if items | length != 1 }}{% endif %}</span>
+        {% elif row.role == 'replica' %}
+          {% if row.counts is not defined %}
+            <span class="text-xs text-base-content/60">nicht bestimmbar</span>
+          {% elif not row.change_texts %}
+            {{ ui.dot_badge('synchron mit dem Master', 'success') }}
+          {% else %}
+            {{ ui.dot_badge(row.change_texts | length ~ ' Abweichung' ~ ('en' if row.change_texts | length != 1), 'warning') }}
+            <span class="text-xs text-base-content/60">{{ row.counts['create'] }} neu · {{ row.counts['update'] }} geändert · {{ row.counts['delete'] }} zu löschen</span>
+            <details class="mt-1 text-xs">
+              <summary class="cursor-pointer text-base-content/70">Details</summary>
+              <ul class="mt-1 space-y-0.5 text-base-content/60">
+                {% for text in row.change_texts[:60] %}<li class="break-all">{{ text }}</li>{% endfor %}
+                {% if row.change_texts | length > 60 %}<li>… und {{ row.change_texts | length - 60 }} weitere</li>{% endif %}
+              </ul>
+            </details>
+          {% endif %}
+        {% elif row.role == 'excluded' %}
+          <span class="text-xs text-base-content/60">vom Sync ausgenommen</span>
+        {% else %}
+          <span class="text-xs text-base-content/60">kein Master festgelegt</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</article>
+{% else %}
+<p class="hint">Keine Pi-hole-Ziele.</p>
+{% endfor %}
+</div>

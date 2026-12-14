@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Dashy bearbeiten' if connection else 'Dashy verbinden' }} — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Dashy bearbeiten' if connection else 'Dashy verbinden', sub=connection.url if connection else None) }}
+{{ ui.flash(msg, error) }}
+
+{% if not connection %}
+{% call ui.alert('info', 'In Dashy vorher die REST-API einschalten') %}
+  Die API ist in Dashy standardmäßig aus. In der Docker-Compose-Datei von Dashy
+  <code>ENABLE_API=true</code> und ein <code>API_TOKEN</code> setzen (z.B. mit <code>openssl rand -hex 32</code>
+  erzeugt), Dashy neu starten und den Token hier eintragen.
+{% endcall %}
+{% endif %}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+  <form method="post" action="{{ u('/dashy/' ~ connection.id) if connection else u('/dashy/new') }}" class="panel panel-body">
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="label">Bezeichnung</label>
+        <input type="text" class="input w-full" id="label" name="label" value="{{ connection.label if connection else '' }}" required>
+      </div>
+      <div class="field">
+        <label class="field-label" for="url">Adresse</label>
+        <input type="text" class="input w-full font-mono" id="url" name="url" value="{{ connection.url if connection else '' }}"
+               placeholder="http://10.1.1.3:4000" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="secret">{{ 'Neues API-Token (leer = unverändert)' if connection and connection.secret else 'API-Token' }}</label>
+      <input type="password" class="input w-full font-mono" id="secret" name="secret" placeholder="{{ '••••••••' if connection and connection.secret else '' }}" autocomplete="new-password">
+      <p class="hint">Der Wert von <code>API_TOKEN</code> aus Dashys Umgebung — gewährt Lese- und Schreibrechte auf die Konfiguration.</p>
+      {% if connection and connection.secret %}
+      <label class="toggle-row mt-1"><input type="checkbox" class="toggle toggle-sm" name="clear_secret"><span>gespeichertes Token entfernen</span></label>
+      {% endif %}
+    </div>
+
+    <details class="mb-5 rounded-box border border-base-300 px-4 py-3">
+      <summary class="cursor-pointer text-sm font-medium">Stattdessen Dashys Basic Auth verwenden</summary>
+      <div class="form-grid mt-4">
+        <div class="field">
+          <label class="field-label" for="username">Benutzername</label>
+          <input type="text" class="input w-full" id="username" name="username" value="{{ connection.username if connection else '' }}" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field-label" for="password">{{ 'Neues Passwort (leer = unverändert)' if connection and connection.password else 'Passwort' }}</label>
+          <input type="password" class="input w-full" id="password" name="password" autocomplete="new-password">
+          {% if connection and connection.password %}
+          <label class="toggle-row mt-1"><input type="checkbox" class="toggle toggle-sm" name="clear_password"><span>Passwort entfernen</span></label>
+          {% endif %}
+        </div>
+      </div>
+      <p class="hint">Nur nötig ohne API-Token, wenn Dashy mit <code>BASIC_AUTH_USERNAME</code>/<code>BASIC_AUTH_PASSWORD</code> läuft. Schreiben braucht ein Admin-Konto.</p>
+    </details>
+
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="verify_tls" name="verify_tls" {{ 'checked' if connection and connection.verify_tls }}>
+      <span>TLS-Zertifikat prüfen</span>
+    </label>
+    {% if connection %}
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" id="enabled" name="enabled" {{ 'checked' if connection.enabled }}>
+      <span>aktiv</span>
+    </label>
+    {% endif %}
+
+    <div class="form-actions mt-5">
+      <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      <a href="{{ u('/dashy') }}" class="btn btn-ghost">Abbrechen</a>
+    </div>
+  </form>
+
+  {% if connection %}
+  <aside class="panel">
+    <div class="panel-header">Aktionen</div>
+    <div class="flex flex-col gap-2 p-4">
+      <a href="{{ u('/dashy/' ~ connection.id ~ '/browse') }}" class="btn btn-primary btn-soft btn-sm w-full justify-start">{{ icon('layout-grid') }}Dashboard ansehen</a>
+      <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/test') }}">
+        <button type="submit" class="btn btn-sm w-full justify-start">{{ icon('activity') }}Verbindung prüfen</button>
+      </form>
+      <div class="divider my-1"></div>
+      <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/delete') }}"
+            onsubmit="return confirm('Verbindung wirklich löschen? Das Dashboard in Dashy bleibt unverändert.')">
+        <button type="submit" class="btn btn-sm btn-ghost w-full justify-start text-error">{{ icon('trash-2') }}Löschen</button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

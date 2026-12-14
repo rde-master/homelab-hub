@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Sicherungen — {{ connection.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% set lead %}
+  Die ganze Dashy-Konfiguration sichern und zurückspielen: <code>conf.yml</code> und alle Unterseiten mit ihren
+  Sektionen, Einträgen und Einstellungen. Nicht dabei sind hochgeladene Icons und eigene CSS-Dateien — die liefert
+  Dashys Schnittstelle nicht aus.
+{% endset %}
+{% call ui.header('Sicherungen', lead, sub=connection.label ~ ' · ' ~ connection.url) %}
+  <a href="{{ u('/dashy/' ~ connection.id ~ '/browse') }}" class="btn btn-sm">{{ icon('layout-grid') }}Dashboard</a>
+  <a href="{{ u('/dashy/' ~ connection.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Verbindung</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+<div class="mb-6 grid items-start gap-4 lg:grid-cols-3">
+  <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/backups') }}" class="panel panel-body">
+    <h2 class="subsection-title">{{ icon('archive', 'size-4 text-base-content/60') }}Jetzt sichern</h2>
+    <label class="field-label" for="note">Notiz (optional)</label>
+    <input type="text" class="input w-full" id="note" name="note" maxlength="200" placeholder="z.B. vor dem Umbau der Startseite">
+    <p class="hint">Liest den aktuellen Stand aus Dashy und legt ihn hier ab. Von Hand angelegte Sicherungen bleiben, bis du sie löschst.</p>
+    <button type="submit" class="btn btn-primary btn-sm mt-3">{{ icon('archive') }}Sicherung anlegen</button>
+  </form>
+
+  <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/backups/upload') }}" enctype="multipart/form-data" class="panel panel-body">
+    <h2 class="subsection-title">{{ icon('upload', 'size-4 text-base-content/60') }}Sicherung hochladen</h2>
+    <label class="field-label" for="file">Datei</label>
+    <input type="file" class="file-input file-input-sm w-full" id="file" name="file" accept=".zip,.json,.yml,.yaml" required>
+    <p class="hint">Das ZIP aus „Herunterladen“, ein ZIP mit YAML-Dateien aus Dashys Datenverzeichnis oder eine einzelne YAML-Datei.
+      Hochladen ändert noch nichts in Dashy — danach siehst du erst den Vergleich.</p>
+    <button type="submit" class="btn btn-sm mt-3">{{ icon('upload') }}Einlesen</button>
+  </form>
+
+  <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/backups/settings') }}" class="panel panel-body">
+    <h2 class="subsection-title">{{ icon('clock', 'size-4 text-base-content/60') }}Automatisch sichern</h2>
+    <div class="grid grid-cols-2 gap-3">
+      <label><span class="field-label">Alle (Stunden)</span>
+        <input type="number" min="0" class="input w-full" name="dashy_backup_hours" value="{{ values.dashy_backup_hours }}"></label>
+      <label><span class="field-label">Behalten</span>
+        <input type="number" min="1" class="input w-full" name="dashy_backup_keep" value="{{ values.dashy_backup_keep }}"></label>
+    </div>
+    <p class="hint">Gilt für alle Dashy-Verbindungen. Gespeichert wird nur, wenn sich seit der letzten Sicherung etwas geändert hat;
+      von den automatischen bleiben die letzten {{ values.dashy_backup_keep }}. 0 Stunden schaltet es ab.</p>
+    <button type="submit" class="btn btn-sm mt-3">Speichern</button>
+  </form>
+</div>
+
+{% macro backup_table(rows, table_id) %}
+<div class="overflow-x-auto">
+  <table class="data-table sortable" id="{{ table_id }}">
+    <thead><tr><th>Stand vom</th><th>Anlass</th><th>Notiz</th><th>Umfang</th><th>Größe</th><th data-no-sort></th></tr></thead>
+    <tbody>
+    {% for b in rows %}
+      <tr>
+        <td class="whitespace-nowrap tabular-nums" data-sort-value="{{ b.created_at }}">
+          <span class="font-medium">{{ b.created_at | dt }}</span>
+          {% if b.connection_id != connection.id %}<div class="text-xs text-base-content/50">aus „{{ b.connection_label }}“</div>{% endif %}
+        </td>
+        <td>{{ ui.dot_badge(triggers.get(b.trigger, b.trigger), {'manual': 'primary', 'schedule': 'neutral', 'restore': 'warning', 'upload': 'info'}.get(b.trigger, 'neutral')) }}</td>
+        <td class="max-w-xs min-w-44 text-sm text-base-content/70">{{ b.note or '' }}</td>
+        <td class="text-sm tabular-nums whitespace-nowrap" data-sort-value="{{ b.stats.get('items', 0) }}">
+          {{ ui.count(b.stats.get('files', 0), 'Datei', 'Dateien') }} · {{ ui.count(b.stats.get('sections', 0), 'Sektion', 'Sektionen') }} ·
+          {{ ui.count(b.stats.get('items', 0), 'Eintrag', 'Einträge') }}</td>
+        <td class="text-sm tabular-nums whitespace-nowrap" data-sort-value="{{ b.stats.get('bytes', 0) }}">{{ b.stats.get('bytes', 0) | bytes }}</td>
+        <td>
+          <div class="flex justify-end gap-1">
+            <a href="{{ u('/dashy/' ~ connection.id ~ '/backups/' ~ b.id ~ '/restore') }}" class="btn btn-primary btn-soft btn-xs">{{ icon('rotate-ccw', 'size-3.5') }}Zurückspielen …</a>
+            <a href="{{ u('/dashy/' ~ connection.id ~ '/backups/' ~ b.id ~ '/download') }}" class="btn btn-ghost btn-xs">{{ icon('download', 'size-3.5') }}Herunterladen</a>
+            <form method="post" action="{{ u('/dashy/' ~ connection.id ~ '/backups/' ~ b.id ~ '/delete') }}"
+                  onsubmit="return confirm('Sicherung vom {{ b.created_at | dt }} löschen?')">
+              <button type="submit" class="btn btn-ghost btn-xs text-error" title="Sicherung löschen" aria-label="Sicherung löschen">{{ icon('trash-2', 'size-3.5') }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+<div class="panel">
+  <div class="panel-header">
+    <span>Gespeicherte Sicherungen <span class="badge badge-ghost badge-sm ml-1">{{ backups | length }}</span></span>
+  </div>
+  {% if backups %}
+    {{ backup_table(backups, 'dashy-backups') }}
+  {% else %}
+    <div class="p-5">{% call ui.tile_empty('Noch keine Sicherung — oben „Sicherung anlegen“.', 'archive') %}{% endcall %}</div>
+  {% endif %}
+</div>
+
+{% if orphans %}
+<div class="panel mt-6">
+  <div class="panel-header">
+    <span>Von gelöschten Verbindungen <span class="badge badge-ghost badge-sm ml-1">{{ orphans | length }}</span></span>
+  </div>
+  <p class="hint px-5 pt-3">Diese Sicherungen gehören zu keiner Verbindung mehr. Sie lassen sich in „{{ connection.label }}“ zurückspielen, herunterladen oder löschen.</p>
+  {{ backup_table(orphans, 'dashy-backups-orphans') }}
+</div>
+{% endif %}
+{% endblock %}

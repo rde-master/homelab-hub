@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Wiederherstellen — Dockhand-Backup — Homelab Hub{% endblock %}
+{% set base = '/backup/dockhand/' ~ connection.id %}
+{% block content %}
+{% call ui.header('Aus Snapshot wiederherstellen', 'Erst die Vorschau ansehen, dann wiederherstellen. Der Lauf erscheint mit Log in der Historie.', sub=connection.label ~ ' · Snapshot ' ~ (values.snapshot_id or '')) %}
+  <a href="{{ u(base ~ '/snapshots?destination=' ~ values.destination_id) }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Snapshots</a>
+{% endcall %}
+{{ ui.flash(None, error) }}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+  <form method="post" action="{{ u(base ~ '/restore') }}" class="panel panel-body">
+    <input type="hidden" name="destination_id" value="{{ values.destination_id }}">
+    <input type="hidden" name="snapshot_id" value="{{ values.snapshot_id }}">
+
+    <div class="field"><span class="field-label">1. Wohin?</span>
+      <label class="mt-1 flex items-start gap-2 text-sm"><input type="radio" class="radio radio-sm mt-0.5" name="mode" value="new-location" {{ 'checked' if values.mode != 'in-place' }}>
+        <span><b>In eine Umgebung</b> — Volumes neu anlegen bzw. in einen Pfad schreiben, an der Quelle ändert sich nichts.</span></label>
+      <label class="mt-2 flex items-start gap-2 text-sm"><input type="radio" class="radio radio-sm mt-0.5" name="mode" value="in-place" {{ 'checked' if values.mode == 'in-place' }}>
+        <span><b class="text-error">Laufende Daten überschreiben</b> — stoppt das Ziel und ersetzt die Volume-Daten.</span></label>
+    </div>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Art</span>
+        <select class="select w-full" name="target_type">
+          <option value="container" {{ 'selected' if values.target_type != 'stack' }}>Container</option>
+          <option value="stack" {{ 'selected' if values.target_type == 'stack' }}>Stack</option>
+        </select></label>
+      <label class="field"><span class="field-label">Name des Ziels</span>
+        <input type="text" class="input w-full" name="target_name" value="{{ values.target_name or '' }}" placeholder="wie gesichert"></label>
+      <label class="field"><span class="field-label">Umgebung</span>
+        <select class="select w-full" name="environment_id">
+          <option value="">wie gesichert</option>
+          {% for e in environments %}<option value="{{ e.id }}" {{ 'selected' if values.environment_id == e.id }}>{{ e.name }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span class="field-label">Zielpfad <span class="text-xs font-normal text-base-content/50">(optional, absoluter Pfad auf dem Ziel-Host)</span></span>
+        <input type="text" class="input w-full font-mono" name="target_path" value="{{ values.target_path or '' }}"></label>
+    </div>
+
+    <div class="form-grid">
+      <label class="field"><span class="field-label">2. Was? Volumes <span class="text-xs font-normal text-base-content/50">(Komma-getrennt, leer = alle)</span></span>
+        <input type="text" class="input w-full font-mono" name="volumes" value="{{ values.volumes or '' }}"></label>
+      <label class="field"><span class="field-label">Volume-Ziele <span class="text-xs font-normal text-base-content/50">(optional, je Zeile)</span></span>
+        <textarea class="textarea w-full font-mono text-xs" name="volume_destinations" rows="3" placeholder="pgdata=volume:pgdata-clone&#10;uploads=path:/srv/restore/uploads">{{ values.volume_destinations or '' }}</textarea>
+        <span class="hint"><code>volume:Name</code> legt ein neues Volume an (vorhandene werden nicht überschrieben), <code>path:/…</code> schreibt in einen Pfad auf dem Host.</span></label>
+    </div>
+    <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="restore_secrets" {{ 'checked' if values.restore_secrets }}><span>Secrets mit wiederherstellen</span></label>
+    <label class="toggle-row"><input type="checkbox" class="toggle toggle-sm" name="skip_stack_files" {{ 'checked' if values.skip_stack_files }}><span>nur Volume-Daten, keine Compose-/Konfigurationsdateien</span></label>
+
+    <label class="field mt-3"><span class="field-label">3. Danach</span>
+      <select class="select w-full" name="post_restore">
+        {% for key, label in post_restore.items() %}<option value="{{ key }}" {{ 'selected' if (values.post_restore or '') == key }}>{{ label }}</option>{% endfor %}
+      </select>
+      <span class="hint">Stacks werden nach dem Wiederherstellen immer neu ausgerollt.</span></label>
+
+    <label class="toggle-row mt-2 rounded-box border border-error/40 p-3"><input type="checkbox" class="checkbox checkbox-error checkbox-sm" name="confirm_overwrite">
+      <span>Mir ist klar: bei „Laufende Daten überschreiben“ werden die aktuellen Volume-Daten ersetzt.</span></label>
+
+    <div class="form-actions mt-5">
+      <button type="submit" name="action" value="preview" class="btn" data-progress="Vorschau holen">{{ icon('search') }}Vorschau</button>
+      <button type="submit" name="action" value="restore" class="btn btn-primary"
+              onclick="return confirm('Jetzt wiederherstellen?')">{{ icon('rotate-ccw') }}Wiederherstellen</button>
+    </div>
+  </form>
+  <aside class="panel">
+    <div class="panel-header">Vorschau von Dockhand</div>
+    <div class="p-4">
+      {% if preview is not none %}
+      <pre class="ansible-output">{{ preview | tojson(indent=2) }}</pre>
+      {% else %}
+      <p class="text-sm text-base-content/60">Mit „Vorschau“ zeigt Dockhand, was wohin geschrieben würde und ob etwas im Weg ist — ohne etwas zu verändern.</p>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

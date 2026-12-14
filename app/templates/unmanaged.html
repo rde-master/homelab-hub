@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Nicht im Hub — Homelab Hub{% endblock %}
+{% block content %}
+{{ ui.header('Nicht im Hub', 'Objekte auf NPM und Pi-hole, die weder von einem Mapping noch von einem Eintrag mit diesem Namen beansprucht werden. Wird bei jedem Aufruf live gelesen.') }}
+{{ ui.flash(msg, error) }}
+
+<form method="post" action="{{ u('/unmanaged/delete') }}">
+{% set ns = namespace(any=false) %}
+{% for g in groups %}
+<h2 class="mb-2 mt-6 flex items-center gap-2 text-lg font-semibold tracking-tight">
+  {{ g.target.label }} <span class="badge badge-ghost badge-sm">{{ g.target.kind }}</span>
+  <span class="text-sm font-normal text-base-content/50">{{ g.total }} Objekte, {{ g.unknown | length }} nicht im Hub</span>
+</h2>
+{% if g.error %}
+{% call ui.alert('warning', 'Ziel nicht lesbar') %}{{ g.error }}{% endcall %}
+{% elif not g.unknown and not g.name_known %}
+{% call ui.alert('success') %}Alles auf diesem Ziel gehört zum Hub.{% endcall %}
+{% else %}
+<div class="panel mb-4">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead><tr><th class="w-10"></th><th>Name</th><th>Details</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in g.unknown %}
+        {% set ns.any = true %}
+        <tr>
+          <td><input type="checkbox" class="checkbox checkbox-sm" name="obj" value="{{ g.target.id }}|{{ r.remote_id }}" aria-label="{{ r.name }} zum Löschen auswählen"></td>
+          <td class="font-mono text-sm">{{ r.name }}{% for n in r.more_names %}<div class="text-xs text-base-content/50">+ {{ n }}</div>{% endfor %}</td>
+          <td class="font-mono text-xs text-base-content/70">{{ r.summary or '—' }}</td>
+          <td>{{ ui.dot_badge('nicht im Hub', 'warning') }}</td>
+        </tr>
+      {% endfor %}
+      {% for r in g.name_known %}
+        <tr class="opacity-80">
+          <td></td>
+          <td class="font-mono text-sm">{{ r.name }}</td>
+          <td class="font-mono text-xs text-base-content/70">{{ r.summary or '—' }}</td>
+          <td>{{ ui.dot_badge('Eintrag vorhanden, nicht verknüpft', 'info') }}
+            <a class="btn btn-ghost btn-xs" href="{{ u('/entries/' ~ r.entry_id ~ '/check') }}">{{ icon('search', 'size-3.5') }}Prüfen</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endfor %}
+
+{% if ns.any %}
+<div class="panel panel-body mt-6 flex flex-wrap items-center gap-4">
+  <label class="flex items-center gap-2 text-sm">
+    <input type="checkbox" class="checkbox checkbox-sm" name="confirm">
+    Die ausgewählten Objekte sollen auf dem Ziel unwiderruflich gelöscht werden.
+  </label>
+  <button type="submit" class="btn btn-error btn-sm" onclick="return document.querySelectorAll('input[name=obj]:checked').length > 0 || (alert('Bitte zuerst Objekte auswählen.'), false)">{{ icon('trash-2') }}Ausgewählte auf dem Ziel löschen</button>
+  <button type="button" class="btn btn-ghost btn-sm" onclick="document.querySelectorAll('input[name=obj]').forEach(function (c) { c.checked = true; })">alle auswählen</button>
+  <button type="button" class="btn btn-ghost btn-sm" onclick="document.querySelectorAll('input[name=obj]').forEach(function (c) { c.checked = false; })">keine</button>
+</div>
+<p class="hint mt-2 text-sm">Gelöscht wird nur auf dem Ziel. Name und Werte stehen danach im Protokoll
+  (<code>fremdobjekt_geloescht</code>), falls du etwas von Hand wieder anlegen musst.
+  Pi-hole-Wildcards in den dnsmasq-Zeilen werden nie angezeigt oder angefasst.</p>
+{% endif %}
+</form>
+{% endblock %}

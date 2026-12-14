@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ dashboard.label }} — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header(dashboard.label, 'Vergleicht Homelab Hubs eigene Maschinen-Einträge (Typ „Host“) gegen die dort angelegten Systeme — anhand von Hostname/IP. Kein automatischer Abgleich, keine Speicherung: die Prüfung läuft bei jedem Aufruf neu.', sub=dashboard.url) %}
+  <a href="{{ u('/dashboards/' ~ dashboard.id ~ '/browse') }}" class="btn btn-sm" data-progress="Update Dashboard neu einlesen">{{ icon('refresh-cw') }}Aktualisieren</a>
+  <a href="{{ u('/dashboards/' ~ dashboard.id) }}" class="btn btn-ghost btn-sm">{{ icon('settings') }}Verbindung bearbeiten</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+<div class="panel">
+  <div class="border-b border-base-300 p-3 sm:px-5">{{ ui.filter('#dashboard-compare-table, #dashboard-unknown-table') }}</div>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="dashboard-compare-table">
+      <thead>
+        <tr><th>Name</th><th>IP</th><th data-no-sort>Status</th><th data-no-sort class="text-end">Aktion</th></tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="font-medium">{{ row.entry.name }}</td>
+          <td class="font-mono text-xs">{{ row.entry.target_address }}</td>
+          <td>
+            {% if row.status == 'domain' %}{{ ui.dot_badge('mit Domainnamen hinterlegt', 'success') }}
+            {% elif row.status == 'ip' %}{{ ui.dot_badge('mit IP hinterlegt', 'warning') }}
+            {% else %}{{ ui.dot_badge('nicht angelegt', 'neutral') }}{% endif %}
+          </td>
+          <td class="text-end">
+            {% if row.status == 'ip' %}
+            <form method="post" action="{{ u('/dashboards/' ~ dashboard.id ~ '/fix-hostname') }}" class="inline">
+              <input type="hidden" name="entry_id" value="{{ row.entry.id }}">
+              <input type="hidden" name="system_id" value="{{ row.system.id }}">
+              <button type="submit" class="btn btn-warning btn-soft btn-xs" title="Von {{ row.system.hostname }} auf {{ row.entry.name }} umstellen">
+                {{ icon('refresh-cw', 'size-3.5') }}Auf Domainnamen umstellen
+              </button>
+            </form>
+            {% elif row.status == 'missing' %}
+            <a class="btn btn-primary btn-soft btn-xs" href="{{ u('/dashboards/' ~ dashboard.id ~ '/create?entry_id=' ~ row.entry.id) }}">{{ icon('plus', 'size-3.5') }}Anlegen</a>
+            {% else %}
+            <span class="text-base-content/30">—</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty-row">Keine Maschinen-Einträge (Typ „Host“) vorhanden.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if unknown %}
+<div class="panel mt-8">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('package-check', 'size-4 text-base-content/60') }}Nur im Update-Dashboard</span>
+    <span class="badge badge-ghost badge-sm">{{ unknown | length }}</span>
+  </div>
+  <p class="border-b border-base-300 px-5 py-3 text-xs text-base-content/60">
+    Systeme, zu denen es in Homelab Hub noch keinen Maschinen-Eintrag gibt (weder per Domainname noch per IP).
+    „Übernehmen“ öffnet das vorausgefüllte Formular — angelegt wird erst beim Speichern.
+  </p>
+  <div class="overflow-x-auto">
+    <table class="data-table sortable" id="dashboard-unknown-table">
+      <thead>
+        <tr><th>Name im Dashboard</th><th>Hostname</th><th data-no-sort class="text-end">Übernahme</th></tr>
+      </thead>
+      <tbody>
+      {% for item in unknown %}
+        <tr>
+          <td class="font-medium">{{ item.system.name }}</td>
+          <td class="font-mono text-xs">{{ item.system.hostname }}</td>
+          <td class="text-end">
+            <a class="btn btn-primary btn-soft btn-xs"
+               href="{{ u('/entries/new?type=host&name=' ~ (item.short_name | urlencode) ~ '&address=' ~ (item.address | urlencode) ~ '&note=' ~ (('Update-Dashboard ' ~ dashboard.label ~ ': ' ~ item.system.name) | urlencode)) }}">
+              {{ icon('import', 'size-3.5') }}Übernehmen
+            </a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
