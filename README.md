@@ -93,8 +93,8 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Statt selbst zu bauen lässt sich ein fertig gebautes Image aus einer eigenen
-Registry nutzen: [compose.example.yml](compose.example.yml) als `compose.yml`
+Statt selbst zu bauen lässt sich das fertige Image `ghcr.io/rde-master/homelab-hub`
+nutzen: [compose.example.yml](compose.example.yml) als `compose.yml`
 kopieren und anpassen.
 
 Beim ersten Start wird der Benutzer `admin` mit einem zufälligen
@@ -1239,7 +1239,8 @@ dasselbe prüfen „Verbindung testen“ und das Speichern einer Quelle.
 Semantische Versionierung (`MAJOR.MINOR.PATCH`). Die Nummer steht an genau
 einer Stelle: [app/VERSION](app/VERSION). Sie erscheint in der Seitenleiste
 (unter „Homelab Hub“; der Git-Stand des Builds als Tooltip) und als
-Image-Tag in der Registry (`:latest`, `:<version>`, `:<commit>`).
+Image-Tag in der Registry (`:latest`, `:<version>`, `:<commit>`). Das Image baut
+[GitHub Actions](.github/workflows/ci.yml) nach grünen Tests bei jedem Push auf `main`.
 
 Neue Version veröffentlichen: `app/VERSION` ändern, committen und taggen
 (`git tag v$(cat app/VERSION)`).

@@ -1,4 +1,4 @@
-# Beispiel für den Betrieb mit einem fertig gebauten Image aus einer eigenen Registry.
+# Beispiel für den Betrieb mit dem fertigen Image aus der GitHub Container Registry.
 # Kopieren nach compose.yml (oder docker-compose.yml) und anpassen.
 #
 #   cp compose.example.yml compose.yml
@@ -6,12 +6,12 @@
 #   docker compose up -d
 #   docker compose logs homelab-hub | grep Passwort    # Erststart-Passwort für „admin“
 #
-# Die Adresse unter `image:` auf die eigene Registry setzen. Zum Selbstbauen statt Image
+# Statt :latest lässt sich eine feste Version wählen, z. B. :0.51.2. Zum Selbstbauen statt Image
 # aus der Registry: `image:` durch `build: .` ersetzen (siehe docker-compose.yml im Repository).
 
 services:
   homelab-hub:
-    image: registry.example.com/homelab-hub:latest
+    image: ghcr.io/rde-master/homelab-hub:latest
     container_name: homelab-hub
     restart: unless-stopped
     ports:
