@@ -6,7 +6,7 @@ apscheduler==3.10.4
 argon2-cffi==23.1.0
 itsdangerous==2.2.0
 cryptography==43.0.1
-python-multipart==0.0.9
+python-multipart==0.0.31
 paho-mqtt==2.1.0
 PyYAML==6.0.3
 python-socketio[client]==5.17.0
