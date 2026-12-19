@@ -1,6 +1,8 @@
-{# Reiter der Pi-hole-Seiten. Erwartet `tab` (overview / lists / domains). #}
+{# Reiter der Pi-hole-Seiten. Erwartet `tab` (overview / updates / lists / domains). #}
+{% set pihole_updates = nav_badges().get('/pihole/updates') %}
 <div role="tablist" class="tabs tabs-box tabs-sm mb-6 w-fit">
   <a role="tab" href="{{ u('/pihole') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'overview' }}">{{ icon('activity', 'size-4') }}Übersicht &amp; Sync</a>
+  <a role="tab" href="{{ u('/pihole/updates') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'updates' }}">{{ icon('package-check', 'size-4') }}Updates{% if pihole_updates %}<span class="badge badge-warning badge-xs">{{ pihole_updates.text }}</span>{% endif %}</a>
   <a role="tab" href="{{ u('/pihole/lists') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'lists' }}">{{ icon('shield-check', 'size-4') }}Blocklisten</a>
   <a role="tab" href="{{ u('/pihole/domains') }}" class="tab gap-1.5 {{ 'tab-active' if tab == 'domains' }}">{{ icon('scroll-text', 'size-4') }}Allow- &amp; Denylist</a>
 </div>

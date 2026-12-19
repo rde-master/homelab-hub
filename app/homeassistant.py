@@ -251,6 +251,12 @@ def problems(data: dict) -> list[dict]:
         found += snapshots.problems()
     except Exception:  # noqa: BLE001 - ein kaputter Snapshot-Stand darf die übrigen Meldungen nicht verhindern
         pass
+    try:
+        from app import pihole_update
+        found += [{k: p[k] for k in ("id", "kind", "state", "name", "what", "reason", "path")}
+                  for p in pihole_update.problems()]
+    except Exception:  # noqa: BLE001 - ein kaputter Pi-hole-Stand darf die übrigen Meldungen nicht verhindern
+        pass
     found.sort(key=lambda p: (p["state"] != "error", p["name"], p["kind"]))
     return found
 

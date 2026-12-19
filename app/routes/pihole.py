@@ -5,6 +5,7 @@ from app import domain_info
 from app import models
 from app import pihole_lists
 from app import pihole_sync
+from app import pihole_update
 from app import scheduler
 from app import settings
 from app.targets import AdapterError
@@ -62,6 +63,9 @@ def pihole_status(request: Request) -> HTMLResponse:
     data = pihole_sync.overview()
     for row in data["rows"]:
         target = row["target"]
+        if not row.get("skipped"):
+            pihole_update.remember(target["id"], row.get("version"), row.get("error"))
+        row["update_method"] = pihole_update.method_for(target, row.get("version"))
         row["host_entry"] = pihole_sync.host_entry_for(target)
         row["gravity_job"] = models.active_pihole_job("gravity", target["id"])
         row["change_texts"] = [pihole_sync.describe(c) for c in row.get("changes", [])]
@@ -70,6 +74,7 @@ def pihole_status(request: Request) -> HTMLResponse:
                 datetime.fromtimestamp(row["gravity_last"], tz=timezone.utc).isoformat())
     return render(request, "_pihole_status.html", **data,
                   credential_id=settings.get("pihole_update_credential_id"),
+                  update_job=pihole_update.active_job(),
                   dockhand_enabled=bool(models.list_dockhand_connections(enabled_only=True)),
                   max_age=settings.get_int("pihole_gravity_max_age_days"))
 
@@ -93,8 +98,6 @@ async def pihole_settings_submit(request: Request) -> RedirectResponse:
         raw = str(form.get(key) or "").strip()
         if raw.isdigit():
             settings.set(key, str(max(low, int(raw))))
-    credential = str(form.get("pihole_update_credential_id") or "")
-    settings.set("pihole_update_credential_id", credential if credential.isdigit() else "")
     mapping = {str(tid): int(str(form.get(f"host_{tid}"))) for tid in targets
                if str(form.get(f"host_{tid}") or "").isdigit()}
     settings.set("pihole_update_hosts", json.dumps(mapping))
@@ -141,28 +144,88 @@ async def pihole_gravity_start(request: Request) -> RedirectResponse:
 
 @router.post("/pihole/update")
 async def pihole_update_start(request: Request) -> RedirectResponse:
-    """Pi-hole selbst aktualisieren: `pihole -up` per eingebautem Ansible-Playbook
-    auf der zugeordneten Maschine."""
+    """Pi-holes aktualisieren — nacheinander, Replikas zuerst, Master zuletzt (app/pihole_update.py).
+    `target_id`: ein Pi-hole, mehrfach für mehrere, `outdated` (alle mit Update) oder `all`.
+    `snapshot`/`gravity` (on) überschreiben die Vorgaben, wenn das Formular sie mitschickt."""
     user = require_user(request)
     form = await request.form()
-    raw = str(form.get("target_id") or "")
-    target = models.get_target(int(raw)) if raw.isdigit() else None
-    if not target or target["kind"] != "pihole":
-        return redirect("/pihole?error=Unbekanntes Pi-hole-Ziel.")
-    entry = pihole_sync.host_entry_for(target)
-    credential_raw = settings.get("pihole_update_credential_id")
-    credential = models.get_ansible_credential(int(credential_raw)) if credential_raw.isdigit() else None
-    if not entry:
-        return redirect(f"/pihole?error=Für {target['label']} ist keine Maschine zugeordnet (Einstellungen unten).")
-    if not credential:
-        return redirect("/pihole?error=Für das Update sind keine SSH-Zugangsdaten ausgewählt (Einstellungen unten).")
-    run_id = ansible.create_run(repo=None, playbook=ansible.BUILTIN_PREFIX + "pihole_update.yml",
-                                credential=credential, hosts=[ansible.entry_host(entry)], check_mode=False,
-                                trigger="manual", actor=user["username"])
-    audit.log("pihole", "update_gestartet", actor=user["username"], ziel=target["label"], maschine=entry["name"],
-              lauf=run_id)
-    ansible.submit(run_id)
-    return redirect(f"/ansible/runs/{run_id}")
+    raw = [str(v) for v in form.getlist("target_id")]
+    back = "/pihole/updates" if form.get("next") != "pihole" else "/pihole"
+    known = {t["id"] for t in pihole_sync.pihole_targets() if t["enabled"]}
+    if raw in (["all"], ["outdated"]):
+        ids, only_outdated = None, raw == ["outdated"]
+    else:
+        ids = [int(v) for v in raw if v.isdigit() and int(v) in known]
+        only_outdated = form.get("only_outdated") == "on"
+        if not ids:
+            return redirect(f"{back}?error=Kein aktives Pi-hole ausgewählt.")
+        chosen = [r for r in pihole_update.rows() if r["target"]["id"] in ids]
+        if chosen and all(r["method"]["kind"] == "none" for r in chosen):
+            reasons = "; ".join(f"{r['target']['label']}: {r['method']['reason']}" for r in chosen)
+            return redirect(f"{back}?error=Kein Weg zum Aktualisieren — {reasons}")
+    if only_outdated and ids is None and not any(r["outdated"] for r in pihole_update.rows()):
+        return redirect(f"{back}?msg=Alle Pi-holes sind auf dem neuesten Stand (zuletzt geprüft) — nichts zu tun.")
+    options = {k: form.get(k) == "on" if form.get(f"{k}_sent") else None for k in ("snapshot", "gravity")}
+    job_id = pihole_update.start_rollout(trigger=f"manuell:{user['username']}", actor=user["username"], target_ids=ids,
+                                         only_outdated=only_outdated, **options)
+    if job_id is None:
+        running = pihole_update.active_job()
+        if running:
+            return redirect(f"/pihole/jobs/{running['id']}?error=Es läuft bereits ein Pi-hole-Update.")
+        return redirect(f"{back}?error=Nichts zu aktualisieren.")
+    return redirect(f"/pihole/jobs/{job_id}")
+
+
+@router.get("/pihole/updates")
+def pihole_updates_page(request: Request) -> HTMLResponse:
+    """Updates aller Pi-holes: Stand, Weg, Rollout-Reihenfolge, Zeitplan und Verlauf."""
+    require_user(request)
+    rows = pihole_update.rows()
+    jobs = models.list_pihole_update_jobs(limit=12)
+    history = [{"job": j, "steps": pihole_update.steps_of(j)} for j in jobs]
+    return render(request, "pihole_updates.html", tab="updates", rows=rows, history=history,
+                  running=pihole_update.active_job(), values=settings.all_effective(),
+                  credentials=models.list_ansible_credentials(), credential=pihole_update.credential(),
+                  presets=pihole_update.CRON_PRESETS, next_run=scheduler.pihole_update_next_run(),
+                  step_labels=pihole_update.STEP_LABELS, step_variant=pihole_update.STEP_VARIANT,
+                  role_labels=pihole_update.ROLE_LABELS,
+                  msg=request.query_params.get("msg"), error=request.query_params.get("error"))
+
+
+@router.post("/pihole/updates/check")
+def pihole_updates_check(request: Request) -> RedirectResponse:
+    """Stand aller Pi-holes jetzt lesen."""
+    user = require_user(request)
+    outdated = pihole_update.refresh()
+    audit.log("pihole", "versionen_geprueft", actor=user["username"], mit_update=outdated)
+    return redirect("/pihole/updates?msg=" + (f"{outdated} Pi-hole{'s' if outdated != 1 else ''} mit Update"
+                                              if outdated else "Alle Pi-holes sind auf dem neuesten Stand"))
+
+
+@router.post("/pihole/updates/settings")
+async def pihole_updates_settings(request: Request) -> RedirectResponse:
+    user = require_user(request)
+    form = await request.form()
+    cron = str(form.get("pihole_auto_update_cron") or "").strip() or settings.DEFAULTS["pihole_auto_update_cron"]
+    error = ansible.validate_cron(cron)
+    if error:
+        return redirect(f"/pihole/updates?error={error}")
+    before = settings.all_effective()
+    settings.set("pihole_auto_update_cron", cron)
+    for key in ("pihole_auto_update", "pihole_update_snapshot", "pihole_update_gravity"):
+        settings.set(key, "1" if form.get(key) == "on" else "0")
+    hours = str(form.get("pihole_version_check_hours") or "").strip()
+    if hours.isdigit():
+        settings.set("pihole_version_check_hours", str(min(168, int(hours))))
+    credential = str(form.get("pihole_update_credential_id") or "")
+    settings.set("pihole_update_credential_id", credential if credential.isdigit() else "")
+    after = settings.all_effective()
+    for key in after:
+        if key.startswith(("pihole_auto", "pihole_update", "pihole_version")) and before.get(key) != after.get(key):
+            audit.log("pihole", "einstellung_geaendert", actor=user["username"], schluessel=key,
+                      alt=before.get(key), neu=after.get(key))
+    scheduler.reschedule_pihole_updates()
+    return redirect("/pihole/updates?msg=Einstellungen gespeichert")
 
 
 # --- Pi-hole: Blocklisten und Allow-/Denylist -----------------------------------
@@ -424,5 +487,10 @@ def pihole_job_page(request: Request, job_id: int) -> HTMLResponse:
         return redirect("/pihole?error=Auftrag nicht gefunden.")
     target = models.get_target(job["target_id"]) if job["target_id"] else None
     summary = json.loads(job["summary"]) if job["summary"] else {}
+    if job["kind"] == "update":
+        return render(request, "pihole_update_job.html", job=job, steps=pihole_update.steps_of(job),
+                      options=pihole_update.options_of(job), running=job["status"] in ("queued", "running"),
+                      step_labels=pihole_update.STEP_LABELS, step_variant=pihole_update.STEP_VARIANT,
+                      role_labels=pihole_update.ROLE_LABELS, error=request.query_params.get("error"))
     return render(request, "pihole_job.html", job=job, target=target, summary=summary,
                   running=job["status"] in ("queued", "running"))

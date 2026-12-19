@@ -36,6 +36,12 @@ DEFAULTS: dict[str, str] = {
     "pihole_gravity_max_age_days": "8",
     "pihole_update_credential_id": "",
     "pihole_update_hosts": "{}",
+    # Pi-hole-Updates (app/pihole_update.py): Stand prüfen, automatisch nach Zeitplan aktualisieren
+    "pihole_version_check_hours": "6",
+    "pihole_auto_update": "0",
+    "pihole_auto_update_cron": "30 4 * * 0",
+    "pihole_update_snapshot": "0",
+    "pihole_update_gravity": "0",
     # Einrichtungs-Playbooks für Maschinen (Reiter „Docker & Proxmox“):
     # `builtin:<datei>` oder `<repo-id>:<pfad>`, siehe app/setup_actions.py
     "setup_docker_playbook": "builtin:docker_install.yml",
@@ -115,12 +121,13 @@ DEFAULTS: dict[str, str] = {
 # Werte, deren Typ nicht einfach ein String ist.
 _BOOL_KEYS = {"schedule_enabled", "dry_run", "pihole_sync_enabled", "pihole_sync_gravity", "ha_enabled",
               "ha_verify_tls", "ha_push_machines", "ha_push_services", "ha_fire_events", "mqtt_tls",
-              "pushover_enabled", "pushover_urgent", "devices_watch", "email_enabled"}
+              "pushover_enabled", "pushover_urgent", "devices_watch", "email_enabled",
+              "pihole_auto_update", "pihole_update_snapshot", "pihole_update_gravity"}
 _INT_KEYS = {"sync_interval_minutes", "run_retention_days", "audit_retention_days",
              "pihole_sync_interval_minutes", "pihole_gravity_max_age_days", "backup_refresh_minutes",
              "backup_grace_hours", "ha_push_minutes", "update_refresh_minutes",
              "dashy_backup_hours", "dashy_backup_keep", "hub_backup_hours", "hub_backup_keep",
-             "github_refresh_hours",
+             "github_refresh_hours", "pihole_version_check_hours",
              "snapshot_refresh_minutes", "snapshot_grace_hours"}
 _FLOAT_KEYS = {"abort_threshold"}
 

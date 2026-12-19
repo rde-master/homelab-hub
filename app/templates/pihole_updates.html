@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}Pi-hole-Updates — Homelab Hub{% endblock %}
+{% block content %}
+{% set outdated = rows | selectattr('outdated') | list %}
+{% set updatable = outdated | rejectattr('method.kind', 'equalto', 'none') | list %}
+{% call ui.header('Pi-hole-Updates', 'Pi-hole selbst aktualisieren — nacheinander, die Replikas zuerst und der Master zuletzt. Nach jedem Pi-hole wartet der Hub, bis es wieder antwortet; schlägt eines fehl, bleiben die übrigen unangetastet. So beantwortet immer ein Pi-hole DNS.') %}
+  <form method="post" action="{{ u('/pihole/updates/check') }}" data-progress="Pi-hole-Versionen prüfen">
+    <button type="submit" class="btn btn-sm">{{ icon('refresh-cw') }}Stand prüfen</button>
+  </form>
+  <form method="post" action="{{ u('/pihole/update') }}"
+        onsubmit="return confirm('Alle Pi-holes mit Update nacheinander aktualisieren? DNS ist dabei je Pi-hole kurz nicht verfügbar.')">
+    <input type="hidden" name="target_id" value="outdated">
+    <button type="submit" class="btn btn-primary btn-sm" {{ 'disabled' if running or not updatable }}
+            title="{{ 'Es läuft bereits ein Update' if running else ('Kein Pi-hole mit Update, das sich aktualisieren lässt' if not updatable else 'Replikas zuerst, Master zuletzt') }}">
+      {{ icon('package-check') }}Alle mit Update aktualisieren{% if updatable %} ({{ updatable | length }}){% endif %}
+    </button>
+  </form>
+{% endcall %}
+{% include "_pihole_nav.html" %}
+{{ ui.flash(msg, error) }}
+
+{% if running %}
+{% call ui.alert('info', 'Ein Pi-hole-Update läuft') %}
+  Auftrag #{{ running.id }} — <a class="link" href="{{ u('/pihole/jobs/' ~ running.id) }}">Fortschritt ansehen</a>.
+{% endcall %}
+{% endif %}
+
+{% if not rows %}
+{% call ui.alert('info') %}
+  Kein aktives Pi-hole-Ziel — unter <a class="link" href="{{ u('/targets/new') }}">Ziele</a> die Pi-hole-Instanzen eintragen.
+{% endcall %}
+{% else %}
+
+{% set unknown = rows | selectattr('info', 'none') | list %}
+{% set blocked = outdated | selectattr('method.kind', 'equalto', 'none') | list %}
+{% call ui.kpis() %}
+  {{ ui.kpi('Pi-holes', rows | length, 'shield-check', 'neutral', 'aktive Instanzen') }}
+  {{ ui.kpi('Update verfügbar', outdated | length, 'package-check', 'warning' if outdated else 'success', 'mit neuerer Version' if outdated else 'alle aktuell') }}
+  {{ ui.kpi('Nicht aktualisierbar', blocked | length, 'triangle-alert', 'error' if blocked else 'success', 'Weg fehlt — siehe Karte' if blocked else 'jedes hat einen Weg') }}
+  {{ ui.kpi('Automatisch', 'an' if values.pihole_auto_update == '1' else 'aus', 'calendar-clock', 'success' if values.pihole_auto_update == '1' else 'neutral',
+            ('nächster Lauf ' ~ next_run.astimezone().strftime('%d.%m. %H:%M')) if next_run else 'nach Zeitplan, unten') }}
+{% endcall %}
+
+{# --- Reihenfolge des Rollouts --- #}
+<section class="mb-8">
+  <h2 class="subsection-title">{{ icon('waypoints', 'size-4 text-base-content/60') }}Reihenfolge beim Aktualisieren</h2>
+  <form method="post" action="{{ u('/pihole/update') }}" id="rollout"
+        onsubmit="return confirm('Die ausgewählten Pi-holes nacheinander aktualisieren? DNS ist dabei je Pi-hole kurz nicht verfügbar.')"></form>
+  <ol class="flex flex-wrap items-stretch gap-y-4">
+    {% for r in rows %}
+    {% set t = r.target %}
+    {% set v = r.info %}
+    {% set tone = 'warning' if r.outdated else ('success' if v else 'neutral') %}
+    <li class="flex items-stretch">
+      <article class="panel flex w-80 flex-col overflow-hidden border-t-4 {{ {'warning': 'border-t-warning', 'success': 'border-t-success', 'neutral': 'border-t-base-300'}[tone] }}" data-rollout-step="{{ t.label }}">
+        <header class="flex items-start gap-3 px-4 pt-4">
+          <span class="grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold {{ 'bg-primary text-primary-content' if r.role == 'master' else 'bg-base-200' }}">{{ loop.index }}</span>
+          <div class="min-w-0 flex-1">
+            <a href="{{ u('/targets/' ~ t.id) }}" class="block truncate font-semibold hover:text-primary" title="{{ t.label }}">{{ t.label }}</a>
+            <div class="truncate font-mono text-xs text-base-content/50">{{ t.url }}</div>
+          </div>
+          {% if r.role == 'master' %}<span class="badge badge-primary badge-sm gap-1">{{ icon('shield-check', 'size-3') }}Master</span>
+          {% elif r.role == 'replica' %}<span class="badge badge-soft badge-info badge-sm">Replika</span>
+          {% else %}<span class="badge badge-ghost badge-sm">eigenständig</span>{% endif %}
+        </header>
+
+        <div class="px-4 pt-3">
+          {% if r.outdated %}{{ ui.dot_badge('Update verfügbar', 'warning') }}
+          {% elif v %}{{ ui.dot_badge('aktuell', 'success') }}
+          {% elif r.error %}{{ ui.dot_badge('nicht abrufbar', 'error') }}
+          {% else %}{{ ui.dot_badge('Stand unbekannt', 'neutral') }}{% endif %}
+        </div>
+
+        {% if v %}
+        <dl class="mx-4 mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg bg-base-200/60 px-3 py-2 text-xs">
+          {% for c in v.components %}
+          <dt class="text-base-content/55">{{ c.label }}</dt>
+          <dd class="truncate font-mono">{{ c.local }}{% if c.outdated %} <span class="font-semibold text-warning">→ {{ c.remote }}</span>{% endif %}</dd>
+          {% endfor %}
+          {% if v.docker %}
+          <dt class="text-base-content/55">Docker</dt>
+          <dd class="truncate font-mono">{{ v.docker }}{% if v.docker_outdated %} <span class="font-semibold text-warning">→ {{ v.docker_remote }}</span>{% endif %}</dd>
+          {% endif %}
+        </dl>
+        {% elif r.error %}
+        <p class="mx-4 mt-3 rounded-lg bg-error/10 px-3 py-2 text-xs text-error">{{ r.error }}</p>
+        {% endif %}
+
+        <div class="mx-4 mt-3 flex items-start gap-2 text-xs">
+          {% set m = r.method %}
+          {% if m.kind == 'ansible' %}<span class="mt-px text-primary">{{ icon('play', 'size-3.5') }}</span><span class="min-w-0"><span class="font-medium">Ansible</span> · <code>pihole -up</code> auf
+            <a class="link link-hover" href="{{ u('/entries/' ~ m.entry.id) }}">{{ m.entry.name }}</a></span>
+          {% elif m.kind == 'docker' %}<span class="mt-px text-info">{{ icon('container', 'size-3.5') }}</span><span class="min-w-0"><span class="font-medium">Dockhand</span> · neues Image für
+            <span class="font-mono">{{ m.container.name }}</span></span>
+          {% else %}<span class="mt-px text-error">{{ icon('triangle-alert', 'size-3.5') }}</span><span class="min-w-0 text-base-content/70">{{ m.reason }}</span>{% endif %}
+        </div>
+
+        <div class="mx-4 mt-2 text-xs text-base-content/55">
+          {% if r.last %}
+            Zuletzt <a class="link link-hover" href="{{ u('/pihole/jobs/' ~ r.last.job_id) }}">{{ r.last.at | dt }}</a>:
+            <span class="{{ 'text-error' if r.last.status == 'failed' else '' }}">{{ step_labels[r.last.status] }}</span>
+          {% else %}Noch nie über den Hub aktualisiert{% endif %}
+          {% if r.checked_at %}<br>Stand geprüft {{ r.checked_at | dt }}{% endif %}
+        </div>
+
+        <footer class="mt-auto flex items-center gap-2 px-4 pb-4 pt-4">
+          <label class="flex cursor-pointer items-center gap-2 text-xs" title="In den Rollout unten aufnehmen">
+            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm" name="target_id" value="{{ t.id }}" form="rollout"
+                   {{ 'checked' if r.outdated and m.kind != 'none' }} {{ 'disabled' if m.kind == 'none' }}>auswählen
+          </label>
+          <form method="post" action="{{ u('/pihole/update') }}" class="ml-auto"
+                onsubmit="return confirm('{{ t.label }} jetzt aktualisieren? DNS ist auf diesem Pi-hole dabei kurz nicht verfügbar.')">
+            <input type="hidden" name="target_id" value="{{ t.id }}">
+            <button type="submit" class="btn btn-xs {{ 'btn-warning' if r.outdated else 'btn-ghost' }}" {{ 'disabled' if running or m.kind == 'none' }}
+                    title="{{ m.reason if m.kind == 'none' else ('Läuft bereits ein Update' if running else 'Nur dieses Pi-hole') }}">
+              {{ icon('package-check', 'size-3.5') }}Aktualisieren</button>
+          </form>
+        </footer>
+      </article>
+      {% if not loop.last %}
+      <span class="grid w-8 shrink-0 place-items-center text-base-content/30" aria-hidden="true">{{ icon('chevron-right', 'size-5') }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="grid items-start gap-6 xl:grid-cols-2">
+  {# --- Ausgewählte aktualisieren --- #}
+  <section class="panel panel-body">
+    <h2 class="subsection-title">{{ icon('play', 'size-4 text-base-content/60') }}Ausgewählte aktualisieren</h2>
+    <p class="hint mb-4">Die oben angehakten Pi-holes in der gezeigten Reihenfolge. Nach jedem prüft der Hub über die API, ob es wieder
+      antwortet, und macht erst dann mit dem nächsten weiter.</p>
+    <input type="hidden" name="snapshot_sent" value="1" form="rollout">
+    <input type="hidden" name="gravity_sent" value="1" form="rollout">
+    <label class="toggle-row">
+      <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="only_outdated" form="rollout" checked>
+      <span>nur, wenn ein Update verfügbar ist <span class="block text-xs text-base-content/50">Der Stand wird vor jedem Pi-hole frisch gelesen.</span></span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="snapshot" form="rollout" {{ 'checked' if values.pihole_update_snapshot == '1' }}>
+      <span>vorher Proxmox-Snapshot <span class="block text-xs text-base-content/50">Nur für Pi-holes in einem Proxmox-Gast; ohne fertigen Snapshot startet das Update nicht.</span></span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="gravity" form="rollout" {{ 'checked' if values.pihole_update_gravity == '1' }}>
+      <span>danach Gravity <span class="block text-xs text-base-content/50">Blocklisten neu laden (<code>pihole -g</code>) — nur über Ansible.</span></span>
+    </label>
+    <button type="submit" form="rollout" class="btn btn-primary btn-sm mt-3" {{ 'disabled' if running }}>{{ icon('package-check') }}Ausgewählte nacheinander aktualisieren</button>
+  </section>
+
+  {# --- Zeitplan und Einstellungen --- #}
+  <form method="post" action="{{ u('/pihole/updates/settings') }}" class="panel panel-body">
+    <h2 class="subsection-title">{{ icon('calendar-clock', 'size-4 text-base-content/60') }}Automatisch und Einstellungen</h2>
+    <label class="toggle-row">
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" name="pihole_auto_update" {{ 'checked' if values.pihole_auto_update == '1' }}>
+      <span>automatisch aktualisieren <span class="block text-xs text-base-content/50">Zum Zeitpunkt unten — nur, wenn ein Pi-hole ein Update hat; sonst passiert nichts.</span></span>
+    </label>
+    <div class="form-grid mt-3">
+      <div class="field">
+        <label class="field-label" for="pihole_auto_update_cron">Zeitplan (Cron)</label>
+        <input type="text" class="input w-full font-mono" id="pihole_auto_update_cron" name="pihole_auto_update_cron"
+               value="{{ values.pihole_auto_update_cron }}" list="pihole-cron-presets">
+        <datalist id="pihole-cron-presets">{% for c, label in presets %}<option value="{{ c }}">{{ label }}</option>{% endfor %}</datalist>
+        <p class="hint">Minute Stunde Tag Monat Wochentag, z.B. <code>30 4 * * 0</code> = sonntags 4:30.</p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="pihole_version_check_hours">Stand prüfen alle (Stunden)</label>
+        <input type="number" min="0" max="168" class="input w-full" id="pihole_version_check_hours" name="pihole_version_check_hours" value="{{ values.pihole_version_check_hours }}">
+        <p class="hint">Für Handlungsbedarf und Benachrichtigungen. 0 = nur von Hand.</p>
+      </div>
+    </div>
+    <label class="toggle-row">
+      <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="pihole_update_snapshot" {{ 'checked' if values.pihole_update_snapshot == '1' }}>
+      <span>vorher Proxmox-Snapshot (Vorgabe)</span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" class="checkbox checkbox-primary checkbox-sm mt-0.5" name="pihole_update_gravity" {{ 'checked' if values.pihole_update_gravity == '1' }}>
+      <span>danach Gravity (Vorgabe)</span>
+    </label>
+    <div class="field mt-3">
+      <label class="field-label" for="pihole_update_credential_id">SSH-Zugangsdaten für <code>pihole -up</code></label>
+      <select class="select w-full" id="pihole_update_credential_id" name="pihole_update_credential_id">
+        <option value="">{{ ('Standard: ' ~ credential.label) if credential and not values.pihole_update_credential_id else '— Standard-Zugangsdaten —' }}</option>
+        {% for c in credentials %}
+        <option value="{{ c.id }}" {{ 'selected' if values.pihole_update_credential_id == c.id | string }}>{{ c.label }} ({{ c.username }})</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Welche Maschine zu welchem Pi-hole gehört, steht unter <a class="link" href="{{ u('/pihole') }}#einstellungen">Übersicht &amp; Sync → Einstellungen</a>.
+        Pi-holes in Docker laufen über Dockhand und brauchen keine Zugangsdaten.</p>
+    </div>
+    <button type="submit" class="btn btn-sm mt-2">{{ icon('check') }}Speichern</button>
+  </form>
+</div>
+
+{# --- Verlauf --- #}
+<section class="panel mt-6">
+  <div class="panel-header">
+    <span class="flex items-center gap-2">{{ icon('history', 'size-4 text-base-content/60') }}Verlauf</span>
+  </div>
+  {% if history %}
+  <ul class="divide-y divide-base-300">
+    {% for h in history %}
+    {% set j = h.job %}
+    <li>
+      <a href="{{ u('/pihole/jobs/' ~ j.id) }}" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 hover:bg-base-200/50">
+        <span class="w-40 shrink-0 text-sm">{{ j.created_at | dt }}</span>
+        <span class="w-28 shrink-0">{{ ui.run_status_badge(j.status) if j.status not in ('queued', 'running') else ui.dot_badge('läuft', 'info') }}</span>
+        <span class="w-36 shrink-0 truncate text-xs text-base-content/60">{{ 'Zeitplan' if j.trigger == 'schedule' else (j.actor or 'manuell') }}</span>
+        <span class="flex min-w-0 flex-1 flex-wrap gap-1.5">
+          {% for s in h.steps %}
+          <span class="badge badge-soft badge-{{ step_variant[s.status] }} badge-sm gap-1" title="{{ s.label }}: {{ step_labels[s.status] }}{{ (' — ' ~ s.message) if s.message }}">
+            <span class="status status-{{ step_variant[s.status] }}"></span>{{ s.label }}</span>
+          {% endfor %}
+        </span>
+        {{ icon('chevron-right', 'size-4 shrink-0 text-base-content/40') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint px-5 py-4">Noch kein Pi-hole-Update über den Hub.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

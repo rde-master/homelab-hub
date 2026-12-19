@@ -33,7 +33,7 @@ from app.termix import TermixError, build_termix_client
 from app.dockhand import DockhandError, build_dockhand_client, first_published_port
 from app import uptimekuma
 from app.uptimekuma import UptimeKumaError, build_uptimekuma_client
-from app import attention, dashy, dashy_backup, hub_backup, kpis, progress, selftest, whatsnew, widgets
+from app import attention, dashy, dashy_backup, hub_backup, kpis, pihole_update, progress, selftest, whatsnew, widgets
 from app.dashy import DashyError, build_dashy_client
 from app import dependencies, devices, discover, github, markdown_lite, proxmox_actions, update_status, wol
 from app import backup_runs, notify, pihole_sync
@@ -182,6 +182,10 @@ def _nav_badges() -> dict[str, dict]:
     if info.get("snapshots") in ("error", "warn"):
         badges["/snapshots"] = {"text": "", "tone": "error" if info["snapshots"] == "error" else "warning",
                                 "title": "Snapshots: " + ("Fehler" if info["snapshots"] == "error" else "ausgeblieben")}
+    if info.get("pihole_updates"):
+        n = info["pihole_updates"]
+        badges["/pihole"] = badges["/pihole/updates"] = {
+            "text": str(n), "tone": "warning", "title": f"{n} Pi-hole{'s' if n != 1 else ''} mit verfügbarem Update"}
     if info.get("devices"):
         badges["/devices"] = {"text": str(info["devices"]), "tone": "warning",
                               "title": f"{info['devices']} neue{'s' if info['devices'] == 1 else ''} Gerät{'e' if info['devices'] != 1 else ''} im Netz"}
@@ -1373,7 +1377,16 @@ def _tab_updates(entry: dict) -> dict:
             "snapshot_possible": proxmox_actions.available() and cached.get("kind") in ("lxc", "qemu"),
             "docker_job": update_status.container_job(docker["connection_id"], docker["environment_id"]) if docker else None,
             "credentials": models.list_ansible_credentials(),
-            "default_credential": int(credential) if credential.isdigit() else None}
+            "default_credential": int(credential) if credential.isdigit() else None,
+            "pihole_rows": _safe_pihole_rows(entry), "pihole_job": pihole_update.active_job()}
+
+
+def _safe_pihole_rows(entry: dict) -> list[dict]:
+    """Pi-holes auf dieser Maschine (gemerkter Stand) — ein Fehler darf den Reiter nicht verhindern."""
+    try:
+        return pihole_update.entry_rows(entry)
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _tab_hardware(entry: dict) -> dict:

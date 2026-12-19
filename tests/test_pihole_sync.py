@@ -166,11 +166,12 @@ def test_pages_render(capsys, piholes):
     assert ">Master</a>" in targets.text
 
 
-def test_update_starts_builtin_ansible_run(capsys, piholes, monkeypatch):
+def test_update_starts_rollout_with_builtin_ansible(capsys, piholes, monkeypatch):
     _, replica_t, _ = piholes
+    from app import pihole_update
     submitted = []
-    monkeypatch.setattr(ansible, "submit", submitted.append)
-    host = make_entry(type="host", name="ph2.lan", target_address="10.0.0.2", target_port=None, scheme=None)
+    monkeypatch.setattr(pihole_update._executor, "submit", lambda fn, *args: submitted.append(args))
+    make_entry(type="host", name="ph2.lan", target_address="10.0.0.2", target_port=None, scheme=None)
     with TestClient(app) as client:
         _login(client, capsys)
         missing = client.post("/pihole/update", data={"target_id": replica_t["id"]}, follow_redirects=False)
@@ -178,11 +179,11 @@ def test_update_starts_builtin_ansible_run(capsys, piholes, monkeypatch):
         settings.set("pihole_update_credential_id", str(cred))
         ok = client.post("/pihole/update", data={"target_id": replica_t["id"]}, follow_redirects=False)
 
-    assert "SSH-Zugangsdaten" in missing.headers["location"] or "Zugangsdaten" in missing.headers["location"]
-    run = models.get_ansible_run(submitted[0])
-    assert ok.headers["location"] == f"/ansible/runs/{run['id']}"
-    assert run["playbook"] == "builtin:pihole_update.yml" and run["repo_id"] is None
-    assert json.loads(run["hosts"])[0]["name"] == host["name"]
+    assert "Zugangsdaten" in missing.headers["location"] and len(submitted) == 1
+    job_id = submitted[0][0]
+    assert ok.headers["location"] == f"/pihole/jobs/{job_id}"
+    steps = pihole_update.steps_of(models.get_pihole_job(job_id))
+    assert [(s["label"], s["method"]) for s in steps] == [("ph-replica", "ansible")]
 
 
 def test_builtin_playbook_is_valid_and_paths_are_confined():

@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS ansible_runs (
 -- ist das Protokoll, `summary` die Zählung je Replika (JSON).
 CREATE TABLE IF NOT EXISTS pihole_jobs (
     id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('sync', 'gravity')),
+    kind TEXT NOT NULL CHECK (kind IN ('sync', 'gravity', 'update')),
     target_id INTEGER REFERENCES targets(id) ON DELETE SET NULL,
     trigger TEXT NOT NULL,
     actor TEXT,
@@ -204,6 +204,15 @@ CREATE TABLE IF NOT EXISTS pihole_jobs (
     output TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     finished_at TEXT
+);
+
+-- Zuletzt gelesener Versionsstand je Pi-hole (app/pihole_update.py) — für
+-- Handlungsbedarf und Benachrichtigungen, die nicht jedes Pi-hole live fragen.
+CREATE TABLE IF NOT EXISTS pihole_versions (
+    target_id INTEGER PRIMARY KEY REFERENCES targets(id) ON DELETE CASCADE,
+    data TEXT,
+    error TEXT,
+    checked_at TEXT NOT NULL
 );
 
 -- Per SSH gelesene Hardware-Fakten je Maschine (Reiter „Hardware & Netz“);
@@ -611,6 +620,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "extra_vars" not in run_columns:
         # Zusätzliche Variablen eines Laufs (z.B. Hawser-Token), verschlüsseltes JSON.
         conn.execute("ALTER TABLE ansible_runs ADD COLUMN extra_vars TEXT")
+    pihole_sql = (conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pihole_jobs'")
+                  .fetchone() or [""])[0] or ""
+    if pihole_sql and "'update'" not in pihole_sql:
+        # Pi-hole-Updates (Rollout) als dritte Auftragsart: SQLite ändert ein CHECK nur durch Neuanlegen.
+        conn.execute("ALTER TABLE pihole_jobs RENAME TO pihole_jobs_alt")
+        conn.execute(pihole_sql.replace("'gravity')", "'gravity', 'update')")
+                     .replace("pihole_jobs_alt", "pihole_jobs"))
+        conn.execute("INSERT INTO pihole_jobs SELECT * FROM pihole_jobs_alt")
+        conn.execute("DROP TABLE pihole_jobs_alt")
     ipam_columns = {row[1] for row in conn.execute("PRAGMA table_info(ip_categories)")}
     if "virtual" not in ipam_columns:
         # Bereich für virtuelle Server: zeigt je Adresse den Proxmox-Host dahinter.
@@ -1276,6 +1294,29 @@ def fail_orphaned_pihole_jobs() -> int:
             "UPDATE pihole_jobs SET status = 'failed', finished_at = ?, "
             "output = output || '\n[Homelab Hub wurde neu gestartet — abgebrochen]\n' WHERE status IN ('running', 'queued')",
             (now(),)).rowcount
+
+
+def list_pihole_update_jobs(limit: int = 20) -> list[dict]:
+    with connect() as conn:
+        return _rows(conn.execute(
+            "SELECT id, kind, target_id, trigger, actor, dry_run, status, summary, created_at, finished_at "
+            "FROM pihole_jobs WHERE kind = 'update' ORDER BY id DESC LIMIT ?", (limit,)).fetchall())
+
+
+def get_pihole_version(target_id: int) -> Optional[dict]:
+    with connect() as conn:
+        row = _row(conn.execute("SELECT * FROM pihole_versions WHERE target_id = ?", (target_id,)).fetchone())
+    if row:
+        row["data"] = json.loads(row["data"]) if row["data"] else None
+    return row
+
+
+def save_pihole_version(target_id: int, data: Optional[dict], error: Optional[str]) -> None:
+    with connect() as conn:
+        conn.execute("INSERT INTO pihole_versions (target_id, data, error, checked_at) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT(target_id) DO UPDATE SET data = excluded.data, error = excluded.error, "
+                     "checked_at = excluded.checked_at",
+                     (target_id, json.dumps(data) if data is not None else None, error, now()))
 
 
 def delete_pihole_jobs_older_than(cutoff_iso: str) -> int:

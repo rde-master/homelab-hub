@@ -496,11 +496,34 @@ Namen zugeordnet, weil jede Instanz eigene IDs vergibt.
 - **Stand je Pi-hole:** Version (Core/Web/FTL bzw. Docker-Image) gegen die
   neueste, Alter der Gravity-Datenbank, beim letzten Laden nicht erreichbare
   Listen, Abweichungen vom Master.
-- **Aktualisieren:** „Gravity aktualisieren“ lädt die Blocklisten neu (API).
-  „Pi-hole aktualisieren“ führt `pihole -up` als eingebautes Ansible-Playbook
-  (`app/playbooks/pihole_update.yml`) auf der zugeordneten Maschine aus —
-  dafür SSH-Zugangsdaten unter Ansible hinterlegen und auswählen. Pi-holes in
-  Docker werden über ein neues Image aktualisiert, nicht von innen.
+- **Gravity aktualisieren** lädt die Blocklisten neu (API).
+
+#### Pi-hole-Updates
+
+Der Reiter „Updates“ unter Pi-hole-Sync aktualisiert die Pi-holes selbst —
+**nacheinander, die Replikas zuerst, der Master zuletzt**. Nach jedem Pi-hole
+wartet der Hub, bis es über die API wieder antwortet, und prüft die neue
+Version. Schlägt eines fehl (oder antwortet danach nicht mehr), bricht der
+Rollout ab und die übrigen bleiben unangetastet — so beantwortet immer
+mindestens ein Pi-hole DNS.
+
+- **Weg je Pi-hole:** Installation auf der Maschine bzw. im LXC über das
+  eingebaute Ansible-Playbook `app/playbooks/pihole_update.yml` (`pihole -up`,
+  wartet auf Port 53 und `pihole status`, auf Wunsch danach Gravity) auf der
+  zugeordneten Maschine mit den gewählten SSH-Zugangsdaten (sonst den
+  Standard-Zugangsdaten). Pi-holes im Docker-Container aktualisiert Dockhand
+  über ein neues Image. Fehlt ein Weg, sagt die Karte, was zu tun ist.
+- **Optionen:** nur Pi-holes mit verfügbarem Update, vorher ein
+  Proxmox-Snapshot, danach Gravity.
+- **Automatisch:** der Versionsstand wird regelmäßig geprüft (Standard alle
+  6 Stunden); auf Wunsch aktualisiert der Hub nach Zeitplan (Cron), aber nur,
+  wenn ein Pi-hole ein Update hat.
+- **Überall eingebunden:** Handlungsbedarf (Kachel „Pi-hole aktualisieren“,
+  gescheiterter Rollout mit „Übrige aktualisieren“), Benachrichtigungen und
+  Home Assistant (Art „updates“), Badge in der Navigation, der Updates-Reiter
+  der Maschine, die Pi-hole-Übersicht und die Ansible-Läufe
+  („Pi-hole-Update“). Jeder Rollout hat eine eigene Seite mit Schritten,
+  Versionen vorher/nachher, Links zu den Ansible-Läufen und Protokoll.
 
 Mit einem App-Passwort braucht Pi-hole für schreibende Zugriffe
 `webserver.api.app_sudo = true`.

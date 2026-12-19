@@ -43,7 +43,7 @@
 </section>
 
 <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-  <form method="post" action="{{ u('/pihole/settings') }}" class="panel panel-body">
+  <form method="post" action="{{ u('/pihole/settings') }}" class="panel panel-body scroll-mt-20" id="einstellungen">
     <h2 class="subsection-title">{{ icon('settings', 'size-4 text-base-content/60') }}Einstellungen</h2>
 
     <div class="mb-5 overflow-x-auto rounded-box border border-base-300">
@@ -126,21 +126,10 @@
       </div>
     </div>
 
-    <div class="field">
-      <label class="field-label" for="pihole_update_credential_id">SSH-Zugangsdaten für „Pi-hole aktualisieren“</label>
-      <select class="select w-full" id="pihole_update_credential_id" name="pihole_update_credential_id">
-        <option value="">— keine —</option>
-        {% for c in credentials %}
-        <option value="{{ c.id }}" {{ 'selected' if values.pihole_update_credential_id == c.id | string }}>{{ c.label }} ({{ c.username }})</option>
-        {% endfor %}
-      </select>
-      <p class="hint">
-        Das Update läuft als eingebautes Ansible-Playbook (<code>pihole -up</code> mit sudo) auf der oben zugeordneten Maschine
-        und erscheint unter <a class="link" href="{{ u('/ansible') }}">Ansible</a>. Zugangsdaten werden dort unter
-        <a class="link" href="{{ u('/ansible/credentials') }}">Zugangsdaten</a> verwaltet. Pi-holes in Docker werden stattdessen
-        über ein neues Image aktualisiert.
-      </p>
-    </div>
+    <p class="hint mb-4">
+      Die Spalte „Maschine“ legt fest, wo <code>pihole -up</code> läuft. Updates selbst, Zugangsdaten und Zeitplan stehen im Reiter
+      <a class="link" href="{{ u('/pihole/updates') }}">Updates</a>.
+    </p>
 
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>

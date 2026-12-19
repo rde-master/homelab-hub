@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Pi-hole-Update #{{ job.id }} — Homelab Hub{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+{% set done = steps | selectattr('status', 'equalto', 'success') | list | length %}
+{% call ui.header('Pi-hole-Update', sub='Auftrag #' ~ job.id ~ ' · ' ~ ('Zeitplan' if job.trigger == 'schedule' else (job.actor or 'manuell'))) %}
+  <a href="{{ u('/pihole/updates') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Pi-hole-Updates</a>
+{% endcall %}
+{{ ui.flash(None, error) }}
+
+<div class="mb-5 flex flex-wrap items-center gap-3 text-sm">
+  {% if running %}<span class="badge badge-info badge-soft gap-1.5"><span class="loading loading-spinner loading-xs"></span>{{ 'wartet' if job.status == 'queued' else 'läuft' }}</span>
+  {% else %}{{ ui.run_status_badge(job.status) }}{% endif %}
+  <span class="text-base-content/60">{{ done }} von {{ steps | length }} aktualisiert · gestartet {{ job.created_at | dt }}{% if job.finished_at %} · beendet {{ job.finished_at | dt }}{% endif %}</span>
+  {% if options.only_outdated %}<span class="badge badge-ghost badge-sm">nur mit Update</span>{% endif %}
+  {% if options.snapshot %}<span class="badge badge-ghost badge-sm gap-1">{{ icon('camera', 'size-3') }}vorher Snapshot</span>{% endif %}
+  {% if options.gravity %}<span class="badge badge-ghost badge-sm gap-1">{{ icon('refresh-cw', 'size-3') }}danach Gravity</span>{% endif %}
+</div>
+
+{# Schritte als Zeitleiste — Reihenfolge wie ausgeführt: Replikas zuerst, Master zuletzt #}
+<ol class="panel mb-6 divide-y divide-base-300" data-update-steps>
+  {% for s in steps %}
+  {% set variant = step_variant[s.status] %}
+  <li class="flex gap-4 px-5 py-4">
+    <div class="flex flex-col items-center">
+      <span class="grid size-9 shrink-0 place-items-center rounded-full
+                   {{ {'success': 'bg-success/15 text-success', 'error': 'bg-error/15 text-error', 'info': 'bg-info/15 text-info'}.get(variant, 'bg-base-200 text-base-content/50') }}">
+        {% if s.status == 'running' %}<span class="loading loading-spinner loading-sm"></span>
+        {% elif s.status in ('success', 'current') %}{{ icon('check', 'size-4') }}
+        {% elif s.status == 'failed' %}{{ icon('x', 'size-4') }}
+        {% else %}<span class="text-sm font-semibold">{{ loop.index }}</span>{% endif %}
+      </span>
+    </div>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="font-semibold">{{ s.label }}</span>
+        <span class="badge badge-sm {{ 'badge-primary' if s.role == 'master' else 'badge-ghost' }}">{{ role_labels.get(s.role, s.role) }}</span>
+        {{ ui.dot_badge(step_labels[s.status], variant) }}
+      </div>
+      <div class="mt-1 text-xs text-base-content/60">
+        {% if s.method == 'ansible' %}{{ icon('play', 'size-3 inline') }}{% elif s.method == 'docker' %}{{ icon('container', 'size-3 inline') }}{% endif %}
+        {{ s.method_label }}
+      </div>
+      {% if s.before %}
+      <div class="mt-2 font-mono text-xs">
+        <span class="text-base-content/60">vorher</span> {{ s.before }}
+        {% if s.after and s.after != s.before %}<br><span class="text-base-content/60">nachher</span> <span class="text-success">{{ s.after }}</span>{% endif %}
+      </div>
+      {% endif %}
+      {% if s.message and s.status != 'success' %}
+      <p class="mt-2 text-sm {{ 'text-error' if s.status == 'failed' else 'text-base-content/70' }}">{{ s.message }}</p>
+      {% elif s.message %}
+      <p class="mt-2 text-sm text-base-content/70">{{ s.message }}</p>
+      {% endif %}
+      <div class="mt-2 flex flex-wrap gap-3 text-xs">
+        {% if s.run_id %}<a class="link" href="{{ u('/ansible/runs/' ~ s.run_id) }}">Ansible-Lauf #{{ s.run_id }}</a>{% endif %}
+        {% if s.snapshot %}<span class="text-base-content/60">{{ icon('camera', 'size-3 inline') }} Snapshot {{ s.snapshot }}</span>{% endif %}
+        <a class="link link-hover text-base-content/60" href="{{ u('/targets/' ~ s.target_id) }}">Ziel</a>
+      </div>
+    </div>
+  </li>
+  {% else %}
+  <li class="hint px-5 py-4">Keine Schritte.</li>
+  {% endfor %}
+</ol>
+
+<div class="panel">
+  <div class="panel-header">Protokoll</div>
+  <pre class="max-h-[70vh] overflow-auto whitespace-pre-wrap break-all p-5 font-mono text-xs leading-relaxed">{{ job.output or ('Wartet auf den Start …' if running else '—') }}</pre>
+</div>
+{% endblock %}

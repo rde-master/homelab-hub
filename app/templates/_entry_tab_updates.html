@@ -7,6 +7,32 @@
   <button type="button" class="btn btn-ghost btn-sm" data-tab-reload>{{ icon('refresh-cw') }}Neu laden</button>
 </div>
 
+{% for p in pihole_rows %}
+{% set v = p.info %}
+<section class="subsection" data-entry-pihole>
+  <h2 class="subsection-title">
+    {{ icon('shield-check', 'size-4 text-base-content/60') }}Pi-hole · {{ p.target.label }}
+    <span class="ml-2 text-xs font-normal text-base-content/50">{{ p.role_label }}</span>
+    <a href="{{ u('/pihole/updates') }}" class="link link-hover ml-auto text-xs font-normal text-base-content/60">Alle Pi-hole-Updates</a>
+  </h2>
+  <div class="flex flex-wrap items-center gap-3 text-sm">
+    {% if p.outdated %}{{ ui.dot_badge('Update verfügbar', 'warning') }}{% elif v %}{{ ui.dot_badge('aktuell', 'success') }}{% else %}{{ ui.dot_badge('Stand unbekannt', 'neutral') }}{% endif %}
+    {% if p.text %}<span class="font-mono text-xs">{{ p.text }}</span>{% endif %}
+    {% if pihole_job %}
+      <a href="{{ u('/pihole/jobs/' ~ pihole_job.id) }}" class="btn btn-ghost btn-xs ml-auto"><span class="loading loading-spinner loading-xs"></span>Update läuft …</a>
+    {% elif p.method.kind != 'none' %}
+      <form method="post" action="{{ u('/pihole/update') }}" class="ml-auto"
+            onsubmit="return confirm('Pi-hole {{ p.target.label }} jetzt aktualisieren? DNS ist dabei kurz nicht verfügbar.')">
+        <input type="hidden" name="target_id" value="{{ p.target.id }}">
+        <button type="submit" class="btn btn-xs {{ 'btn-warning btn-soft' if p.outdated else 'btn-ghost' }}">{{ icon('package-check', 'size-3.5') }}Pi-hole aktualisieren</button>
+      </form>
+    {% else %}
+      <span class="ml-auto text-xs text-base-content/60">{{ p.method.reason }}</span>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+
 {% if docker %}
 <section class="subsection">
   <h2 class="subsection-title">

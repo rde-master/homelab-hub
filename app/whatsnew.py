@@ -21,6 +21,21 @@ POPUP_RELEASES = 3
 
 # Punkt: (Symbol, Titel, Text, Pfad im Hub oder None)
 RELEASES: list[dict] = [
+    {"version": "0.53.0", "date": "2026-12-19", "title": "Pi-hole-Updates", "items": [
+        ("package-check", "Pi-holes aus dem Hub aktualisieren",
+         "Neuer Reiter „Updates“ unter Pi-hole-Sync: Versionsstand aller Pi-holes, und ein Klick aktualisiert sie "
+         "nacheinander — Replikas zuerst, der Master zuletzt. Nach jedem prüft der Hub, ob es wieder antwortet; "
+         "geht etwas schief, bleiben die übrigen unangetastet.", "/pihole/updates"),
+        ("play", "Über Ansible oder Dockhand",
+         "Installationen auf Maschine oder LXC per eingebautem Ansible-Playbook (pihole -up, auf Wunsch mit "
+         "Proxmox-Snapshot vorher und Gravity danach), Pi-holes in Docker per neuem Image über Dockhand.", "/pihole/updates"),
+        ("calendar-clock", "Automatisch nach Zeitplan",
+         "Der Stand wird regelmäßig geprüft; eingeschaltet aktualisiert der Hub zum gewählten Zeitpunkt — nur, "
+         "wenn ein Update da ist.", "/pihole/updates"),
+        ("triangle-alert", "Im Handlungsbedarf und überall sonst",
+         "Verfügbare Pi-hole-Updates erscheinen als Kachel mit „Pi-hole aktualisieren“, in Benachrichtigungen, "
+         "im Updates-Reiter der Maschine und in der Navigation.", "/attention"),
+    ]},
     {"version": "0.52.0", "date": "2026-12-14", "title": "Handlungsbedarf als Kacheln", "items": [
         ("layout-grid", "Kacheln mit Ein-Klick-Lösung",
          "Jeder offene Punkt steht als Kachel mit allen nötigen Angaben und einem Knopf, der ihn direkt löst — "

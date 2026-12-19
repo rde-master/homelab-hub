@@ -16,7 +16,7 @@
             <div class="text-xs text-base-content/50">{{ r.repo_label }}{% if r.check_mode %} · Prüfmodus{% endif %}</div>
           </td>
           <td class="text-xs">{{ names[:3] | join(', ') }}{% if names | length > 3 %} <span class="text-base-content/50">+{{ names | length - 3 }}</span>{% endif %}</td>
-          <td class="text-base-content/70">{{ 'Zeitplan' if r.trigger == 'schedule' else (r.actor or 'manuell') }}</td>
+          <td class="text-base-content/70">{{ 'Zeitplan' if r.trigger == 'schedule' else ((('Pi-hole-Update · ' ~ r.actor) if r.actor else 'Pi-hole-Update') if r.trigger == 'pihole-update' else (r.actor or 'manuell')) }}</td>
           <td>{{ ui.dot_badge({'success': 'erfolgreich', 'failed': 'fehlgeschlagen', 'running': 'läuft', 'queued': 'wartet'}.get(r.status, r.status), {'success': 'success', 'failed': 'error', 'running': 'info', 'queued': 'neutral'}.get(r.status, 'neutral')) }}</td>
           <td>
             {% if r.status in ('success', 'failed') %}

@@ -146,6 +146,24 @@ def collect(data: dict) -> list[dict]:
                         action=_post("Als installiert vermerken", f"/entries/{s['id']}/github/installed", "check",
                                      f"Version {release['latest']} von {s['name']} ist installiert?")))
 
+    # --- Pi-hole-Updates (app/pihole_update.py, gemerkter Stand) ---
+    try:
+        from app import pihole_update
+        for p in pihole_update.problems():
+            can = p["method"] != "none"
+            item = _item(
+                "updates", "warn", p["name"], p["reason"], "/pihole/updates", "Pi-hole",
+                edit=f"/targets/{p['target_id']}", href_label="Pi-hole-Updates",
+                facts=[("Rolle", p["role"]), ("Weg", {"ansible": "Ansible (pihole -up)", "docker": "Dockhand (neues Image)"}
+                                              .get(p["method"], p["method_reason"]))],
+                action=_post("Pi-hole aktualisieren", "/pihole/update", "package-check",
+                             f"{p['name']} jetzt aktualisieren? DNS ist dabei kurz nicht verfügbar.", back=False,
+                             target_id=p["target_id"]) if can else None)
+            item["pihole"] = True
+            items.append(item)
+    except Exception:  # noqa: BLE001 - ein kaputter Pi-hole-Stand darf die Liste nicht verhindern
+        pass
+
     # --- Snapshots (app/snapshots.py) ---
     try:
         for p in snapshots.problems():
@@ -207,7 +225,25 @@ def collect(data: dict) -> list[dict]:
                            action=_post("Erneut abgleichen", "/sync", "refresh-cw",
                                         "Alle Einträge jetzt in die Ziele schreiben?", back=False)))
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    try:  # gescheiterter Pi-hole-Rollout: meldet sich selbst, sein Ansible-Lauf unten nicht noch einmal
+        from app import pihole_update
+        last = (models.list_pihole_update_jobs(limit=1) or [None])[0]
+        if last and last["status"] == "failed" and (last["finished_at"] or last["created_at"] or "") >= since:
+            failed = [s for s in pihole_update.steps_of(last) if s["status"] == "failed"]
+            reason = f"{failed[0]['label']}: {failed[0]['message']}" if failed else "Rollout abgebrochen"
+            items.append(_item("runs", "error", "Pi-hole-Update", reason, f"/pihole/jobs/{last['id']}", "Pi-hole",
+                               href_label="Protokoll ansehen",
+                               facts=[("Beendet", (last.get("finished_at") or "")[:16].replace("T", " ")),
+                                      ("Nicht ausgeführt", ", ".join(s["label"] for s in pihole_update.steps_of(last)
+                                                                     if s["status"] == "aborted") or "—")],
+                               action=_post("Übrige aktualisieren", "/pihole/update", "package-check",
+                                            "Alle Pi-holes mit Update erneut nacheinander aktualisieren?", back=False,
+                                            target_id="outdated")))
+    except Exception:  # noqa: BLE001
+        pass
     for run in models.list_ansible_runs(limit=30):
+        if run["trigger"] == "pihole-update":
+            continue
         if run["status"] == "failed" and (run["finished_at"] or run["created_at"] or "") >= since:
             items.append(_item("runs", "error", run["playbook"], "Ansible-Lauf fehlgeschlagen", f"/ansible/runs/{run['id']}", "Ansible",
                                href_label="Protokoll ansehen",
@@ -257,14 +293,15 @@ def summary() -> dict:
     now = time.time()
     if _cache["value"] is not None and now - _cache["at"] < TTL_SECONDS:
         return _cache["value"]
-    value = {"count": 0, "errors": 0, "backup": None, "devices": 0, "snapshots": None}
+    value = {"count": 0, "errors": 0, "backup": None, "devices": 0, "snapshots": None, "pihole_updates": 0}
     try:
         if provider:
             data = provider()
             items = collect(data)
             value = {"count": len(items), "errors": sum(1 for i in items if i["state"] == "error"),
                      "backup": (data["stats"].get("backup") or {}).get("overall"), "devices": devices.new_count(),
-                     "snapshots": snapshots.summary()["overall"]}
+                     "snapshots": snapshots.summary()["overall"],
+                     "pihole_updates": sum(1 for i in items if i.get("pihole"))}
     except Exception:  # noqa: BLE001 - die Seitenleiste darf keine Seite zu Fall bringen
         pass
     _cache.update(at=now, value=value)

@@ -48,22 +48,18 @@
         {% endif %}
       </div>
       <div class="shrink-0">
-        {% if v.docker %}
-          {% if v.outdated %}
-          <span class="text-xs text-base-content/60" title="In Docker wird Pi-hole über ein neues Image aktualisiert (docker compose pull &amp;&amp; up -d).">
-            neues Image ziehen{% if dockhand_enabled %} · <a class="link" href="{{ u('/dockhand') }}">Dockhand</a>{% endif %}
-          </span>
-          {% endif %}
+        {% set m = row.update_method %}
+        {% if update_job %}
+        <a href="{{ u('/pihole/jobs/' ~ update_job.id) }}" class="btn btn-ghost btn-xs"><span class="loading loading-spinner loading-xs"></span>Update läuft …</a>
         {% else %}
-          {% set can_update = row.host_entry and credential_id %}
-          <form method="post" action="{{ u('/pihole/update') }}"
-                onsubmit="return confirm('Pi-hole auf {{ t.label }} mit „pihole -up“ aktualisieren? DNS ist dabei kurz nicht verfügbar.')">
-            <input type="hidden" name="target_id" value="{{ t.id }}">
-            <button type="submit" class="btn btn-xs {{ 'btn-warning btn-soft' if v.outdated else 'btn-ghost' }}" {{ 'disabled' if not can_update }}
-                    title="{{ ('pihole -up auf ' ~ row.host_entry.name) if can_update else ('Keine Maschine zugeordnet' if not row.host_entry else 'Keine SSH-Zugangsdaten ausgewählt') ~ ' — siehe Einstellungen' }}">
-              {{ icon('package-check', 'size-3.5') }}Pi-hole aktualisieren
-            </button>
-          </form>
+        <form method="post" action="{{ u('/pihole/update') }}"
+              onsubmit="return confirm('Pi-hole auf {{ t.label }} aktualisieren? DNS ist dabei kurz nicht verfügbar.')">
+          <input type="hidden" name="target_id" value="{{ t.id }}">
+          <button type="submit" class="btn btn-xs {{ 'btn-warning btn-soft' if v.outdated else 'btn-ghost' }}" {{ 'disabled' if m.kind == 'none' }}
+                  title="{{ m.reason if m.kind == 'none' else (('pihole -up auf ' ~ m.entry.name) if m.kind == 'ansible' else 'Neues Image über Dockhand') }}">
+            {{ icon('container' if m.kind == 'docker' else 'package-check', 'size-3.5') }}Pi-hole aktualisieren
+          </button>
+        </form>
         {% endif %}
       </div>
     </div>

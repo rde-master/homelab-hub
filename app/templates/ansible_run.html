@@ -17,7 +17,7 @@
   <dl class="grid gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
     <div><dt class="text-xs text-base-content/50">Maschinen</dt><dd>{{ names | join(', ') }}</dd></div>
     <div><dt class="text-xs text-base-content/50">Zugangsdaten</dt><dd>{{ run.credential_label }}</dd></div>
-    <div><dt class="text-xs text-base-content/50">Gestartet</dt><dd>{{ run.created_at | dt }} · {{ 'Zeitplan' if run.trigger == 'schedule' else (run.actor or 'manuell') }}</dd></div>
+    <div><dt class="text-xs text-base-content/50">Gestartet</dt><dd>{{ run.created_at | dt }} · {{ 'Zeitplan' if run.trigger == 'schedule' else ((('Pi-hole-Update · ' ~ run.actor) if run.actor else 'Pi-hole-Update') if run.trigger == 'pihole-update' else (run.actor or 'manuell')) }}</dd></div>
     <div><dt class="text-xs text-base-content/50">Modus</dt><dd>{{ 'Prüfmodus (--check --diff)' if run.check_mode else 'Ausführen' }}</dd></div>
   </dl>
 </div>

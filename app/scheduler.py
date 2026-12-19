@@ -11,10 +11,12 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
-from app import ansible, audit, backup, backup_runs, dashy_backup, dockhand_backup, file_backup, discover, github, homeassistant, hub_backup, mail, models, pihole_sync, pushover, reconcile, reports, settings, snapshots, update_status
+from app import ansible, audit, backup, backup_runs, dashy_backup, dockhand_backup, file_backup, discover, github, homeassistant, hub_backup, mail, models, pihole_sync, pihole_update, pushover, reconcile, reports, settings, snapshots, update_status
 
 _JOB_ID = "reconcile"
 _PIHOLE_JOB_ID = "pihole-sync"
+_PIHOLE_VERSION_JOB_ID = "pihole-versions"
+_PIHOLE_UPDATE_JOB_ID = "pihole-update"
 _CLEANUP_JOB_ID = "cleanup"
 _BACKUP_JOB_ID = "backup-monitor"
 _HA_JOB_ID = "homeassistant"
@@ -58,6 +60,7 @@ def start() -> None:
         _scheduler.add_job(_cleanup_job, IntervalTrigger(hours=24), id=_CLEANUP_JOB_ID, replace_existing=True)
     reschedule()
     reschedule_pihole()
+    reschedule_pihole_updates()
     reschedule_backup()
     reschedule_snapshots()
     reschedule_homeassistant()
@@ -315,6 +318,31 @@ def reschedule_pihole() -> None:
         minutes = max(5, settings.get_int("pihole_sync_interval_minutes"))
         _scheduler.add_job(pihole_sync.run_scheduled, IntervalTrigger(minutes=minutes), id=_PIHOLE_JOB_ID,
                            replace_existing=True, max_instances=1, coalesce=True)
+
+
+def reschedule_pihole_updates() -> None:
+    """Pi-hole-Versionen regelmäßig prüfen (0 = aus) und — wenn eingeschaltet — nach Zeitplan
+    aktualisieren (nur, wenn ein Pi-hole ein Update hat)."""
+    for job_id in (_PIHOLE_VERSION_JOB_ID, _PIHOLE_UPDATE_JOB_ID):
+        if _scheduler.get_job(job_id):
+            _scheduler.remove_job(job_id)
+    hours = settings.get_int("pihole_version_check_hours")
+    if hours > 0:
+        _scheduler.add_job(pihole_update.run_scheduled_check, IntervalTrigger(hours=hours), id=_PIHOLE_VERSION_JOB_ID,
+                           replace_existing=True, max_instances=1, coalesce=True,
+                           next_run_time=datetime.now(timezone.utc) + timedelta(minutes=3))
+    if settings.get_bool("pihole_auto_update"):
+        try:
+            trigger = CronTrigger.from_crontab(settings.get("pihole_auto_update_cron").strip())
+        except ValueError:
+            return
+        _scheduler.add_job(pihole_update.run_scheduled, trigger, id=_PIHOLE_UPDATE_JOB_ID, replace_existing=True,
+                           max_instances=1, coalesce=True, misfire_grace_time=1800)
+
+
+def pihole_update_next_run() -> Optional[datetime]:
+    job = _scheduler.get_job(_PIHOLE_UPDATE_JOB_ID)
+    return getattr(job, "next_run_time", None) if job else None
 
 
 def shutdown() -> None:
