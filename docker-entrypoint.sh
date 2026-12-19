@@ -18,6 +18,10 @@ if [ "$(id -u)" = "0" ]; then
         echo "[entrypoint] FEHLER: $APP_USER darf in $DATA_DIR nicht schreiben." >&2
         echo "[entrypoint] Prüfen: Volume schreibgeschützt (:ro)? SELinux (Volume mit :Z)? NFS mit root_squash?" >&2
     fi
+    # setpriv ändert HOME nicht: ohne das zeigte es weiter auf /root, und Ansible/ssh
+    # scheiterten am Anlegen von ~/.ansible bzw. ~/.ssh.
+    HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
+    export HOME USER="$APP_USER" LOGNAME="$APP_USER"
     exec setpriv --reuid="$(id -u "$APP_USER")" --regid="$(id -g "$APP_USER")" --init-groups "$@"
 fi
 exec "$@"

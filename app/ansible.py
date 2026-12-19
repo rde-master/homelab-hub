@@ -65,6 +65,27 @@ def repo_dir(repo_id: int) -> Path:
     return work_dir() / "repos" / str(repo_id)
 
 
+def ansible_env(**extra: str) -> dict:
+    """Umgebung für ansible/ansible-playbook: ohne SECRET_KEY, mit beschreibbarem
+    Ansible-Verzeichnis. Im Container läuft der Hub als Benutzer `app`, `HOME` kann
+    aber noch auf /root zeigen — dann scheitert Ansible schon am Anlegen von
+    ~/.ansible/tmp. ANSIBLE_HOME (Collections, SSH-ControlPath) liegt deshalb im
+    Datenordner, die lokalen Temp-Dateien im System-Temp."""
+    env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
+    home = work_dir() / "home"
+    try:
+        home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError:
+        home = Path(tempfile.gettempdir()) / f"homelab-hub-ansible-{os.getuid()}"
+        home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    local_tmp = Path(tempfile.gettempdir()) / f"homelab-hub-ansible-tmp-{os.getuid()}"
+    local_tmp.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not os.access(env.get("HOME") or "/nonexistent", os.W_OK):
+        env["HOME"] = str(home)   # auch ssh (known_hosts, ~/.ssh) braucht ein beschreibbares Zuhause
+    env.update(ANSIBLE_HOME=str(home), ANSIBLE_LOCAL_TEMP=str(local_tmp), **extra)
+    return env
+
+
 def project_path_error(project: str) -> Optional[str]:
     """Der Projektpfad ist `gruppe/projekt` — keine Datei und keine URL."""
     project = project.strip().strip("/")
@@ -383,8 +404,7 @@ def syntax_check(repo: dict, path: str, content: str) -> tuple[bool, str]:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(normalize_content(content))
-            env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
-            env.update(ANSIBLE_NOCOLOR="1", ANSIBLE_FORCE_COLOR="0", ANSIBLE_RETRY_FILES_ENABLED="False")
+            env = ansible_env(ANSIBLE_NOCOLOR="1", ANSIBLE_FORCE_COLOR="0", ANSIBLE_RETRY_FILES_ENABLED="False")
             try:
                 done = subprocess.run([os.environ.get("ANSIBLE_PLAYBOOK_BIN", "ansible-playbook"), "--syntax-check",
                                        "-i", "localhost,", temp], cwd=folder, env=env, capture_output=True,
@@ -660,8 +680,7 @@ def execute_run(run_id: int) -> None:
                    "--extra-vars", f"@{varfile}", str(playbook_path)]
         if run["check_mode"]:
             command += ["--check", "--diff"]
-        env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
-        env.update(ANSIBLE_HOST_KEY_CHECKING="False", ANSIBLE_NOCOLOR="1", ANSIBLE_FORCE_COLOR="0",
+        env = ansible_env(ANSIBLE_HOST_KEY_CHECKING="False", ANSIBLE_NOCOLOR="1", ANSIBLE_FORCE_COLOR="0",
                    ANSIBLE_RETRY_FILES_ENABLED="False", PYTHONUNBUFFERED="1",
                    # Python auf dem Ziel selbst finden, ohne Warnung je Maschine im Protokoll.
                    ANSIBLE_PYTHON_INTERPRETER="auto_silent")
@@ -755,8 +774,7 @@ def gather_facts(entry: dict, credential: dict) -> dict:
 def _adhoc(command: list[str], host: str, secrets: list[str]) -> dict:
     """Ein Ad-hoc-Aufruf; Ergebnis des Hosts aus dem Callback „minimal“
     („<host> | SUCCESS => {JSON}“ bzw. „CHANGED“/„UNREACHABLE!“/„FAILED!“)."""
-    env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
-    env.update(ANSIBLE_HOST_KEY_CHECKING="False", ANSIBLE_NOCOLOR="1", ANSIBLE_PYTHON_INTERPRETER="auto_silent",
+    env = ansible_env(ANSIBLE_HOST_KEY_CHECKING="False", ANSIBLE_NOCOLOR="1", ANSIBLE_PYTHON_INTERPRETER="auto_silent",
                ANSIBLE_LOAD_CALLBACK_PLUGINS="1", ANSIBLE_STDOUT_CALLBACK="minimal")
     try:
         done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=FACTS_TIMEOUT_SECONDS,
