@@ -178,12 +178,34 @@
           </select>
         </div>
       </div>
+      {% if not entry and planned_choices is defined and planned_choices %}
+<div class="-mt-3 mb-5 flex flex-wrap items-center gap-1.5 text-xs" data-planned-choices>
+  <span class="inline-flex items-center gap-1 text-base-content/60">{{ icon('bookmark', 'size-3.5 text-secondary') }}Vorgemerkt:</span>
+  {% for p in planned_choices %}
+  <button type="button" class="badge badge-soft badge-secondary badge-sm cursor-pointer gap-1 font-mono hover:brightness-95"
+          title="{{ p.type_label }}{{ (' · ' ~ p.note) if p.note }}{{ (' · bis ' ~ p.due) if p.due }}"
+          data-ip="{{ p.address }}" data-name="{{ p.label | lower | replace(' ', '-') }}"
+          onclick="var a=document.getElementById('target_address'),n=document.getElementById('name');a.value=this.dataset.ip;if(n&&!n.value){n.value=this.dataset.name;n.dispatchEvent(new Event('input'))}">{{ p.address }}<span class="font-sans">· {{ p.label }}</span></button>
+  {% endfor %}
+</div>
+{% endif %}
       {% else %}
       <div class="field">
         <label class="field-label" for="target_address">{{ 'IP-Adresse oder Hostname (optional)' if ext else 'IP-Adresse' }}</label>
         <input type="text" class="input w-full font-mono md:w-80" id="target_address" name="target_address" value="{{ entry.target_address if entry else prefill_address }}" {{ '' if ext else 'required' }}>
         {% if ext %}<p class="hint">Leer lassen, um den Namen selbst als Adresse zu verwenden (für Ping, SSH, Ansible).</p>{% endif %}
       </div>
+      {% if not entry and planned_choices is defined and planned_choices %}
+<div class="-mt-3 mb-5 flex flex-wrap items-center gap-1.5 text-xs" data-planned-choices>
+  <span class="inline-flex items-center gap-1 text-base-content/60">{{ icon('bookmark', 'size-3.5 text-secondary') }}Vorgemerkt:</span>
+  {% for p in planned_choices %}
+  <button type="button" class="badge badge-soft badge-secondary badge-sm cursor-pointer gap-1 font-mono hover:brightness-95"
+          title="{{ p.type_label }}{{ (' · ' ~ p.note) if p.note }}{{ (' · bis ' ~ p.due) if p.due }}"
+          data-ip="{{ p.address }}" data-name="{{ p.label | lower | replace(' ', '-') }}"
+          onclick="var a=document.getElementById('target_address'),n=document.getElementById('name');a.value=this.dataset.ip;if(n&&!n.value){n.value=this.dataset.name;n.dispatchEvent(new Event('input'))}">{{ p.address }}<span class="font-sans">· {{ p.label }}</span></button>
+  {% endfor %}
+</div>
+{% endif %}
       {% if not ext %}
       <div class="field">
         <label class="field-label" for="wol_mac">MAC-Adresse für Wake-on-LAN (optional)</label>

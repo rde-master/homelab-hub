@@ -251,6 +251,33 @@ def collect(data: dict) -> list[dict]:
                                action=_post("Erneut ausführen", f"/ansible/runs/{run['id']}/rerun", "rotate-ccw",
                                             f"{run['playbook']} erneut ausführen?", back=False)))
 
+    # --- Vormerkungen für Neues (app/ipam.py): eingelöst, aber noch da, oder überfällig ---
+    try:
+        from urllib.parse import urlencode
+        from app import ipam
+        for p in ipam.planned_state():
+            if p["state"] not in ("fulfilled", "overdue"):
+                continue
+            span = p["address"] + (f" – {p['address_end']}" if p["address_end"] else "")
+            facts = [("Adresse", span), ("Kategorie", (p["category"] or {}).get("name") or "—")]
+            if p["state"] == "fulfilled":
+                facts.append(("Benutzt von", ", ".join(e["name"] for e in p["entries"][:3])))
+                items.append(_item("setup", "warn", p["label"], "Vorgemerkte Adresse ist jetzt vergeben — die Vormerkung kann weg",
+                                   "/ipam#vorgemerkt", "IP-Vormerkung", facts=facts, href_label="IP-Adressen",
+                                   action=_post("Vormerkung aufheben", f"/ipam/reservations/{p['id']}/delete", "bookmark-check",
+                                                f"Vormerkung „{p['label']}“ ({span}) aufheben?")))
+            else:
+                facts.append(("Geplant bis", p["due"]))
+                query = urlencode({"type": p["entry_type"], "address": p["address"],
+                                   "name": p["label"].lower().replace(" ", "-"), "note": p["note"] or p["label"]})
+                items.append(_item("setup", "warn", p["label"], f"Vormerkung überfällig — geplant bis {p['due']}, noch kein Eintrag",
+                                   f"/entries/new?{query}" if not p["address_end"] else "/ipam#vorgemerkt", "IP-Vormerkung",
+                                   facts=facts, href_label="Eintrag anlegen" if not p["address_end"] else "IP-Adressen",
+                                   action=_post("Vormerkung aufheben", f"/ipam/reservations/{p['id']}/delete", "x",
+                                                f"Vormerkung „{p['label']}“ ({span}) aufheben? Die Adresse ist dann wieder frei.")))
+    except Exception:  # noqa: BLE001 - ein kaputter IP-Stand darf die Liste nicht verhindern
+        pass
+
     # --- Einrichtung ---
     entries = models.list_entries()
     status = update_status.status(entries)

@@ -248,6 +248,8 @@ CREATE TABLE IF NOT EXISTS backup_snapshots (
 
 -- IP-Adressverwaltung: Kategorien (Netz, optional ein Bereich daraus) und
 -- manuelle Reservierungen (einzelne Adresse oder Bereich, z.B. DHCP-Pool).
+-- kind: fixed = feste Reservierung, planned = für etwas Neues vorgemerkt
+-- (planned_type host|service|device, optional fällig bis `due`).
 CREATE TABLE IF NOT EXISTS ip_categories (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
@@ -270,6 +272,10 @@ CREATE TABLE IF NOT EXISTS ip_reservations (
     label TEXT NOT NULL,
     mac TEXT,
     note TEXT,
+    kind TEXT NOT NULL DEFAULT 'fixed',
+    planned_type TEXT,
+    due TEXT,
+    created_by TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -633,6 +639,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "virtual" not in ipam_columns:
         # Bereich für virtuelle Server: zeigt je Adresse den Proxmox-Host dahinter.
         conn.execute("ALTER TABLE ip_categories ADD COLUMN virtual INTEGER NOT NULL DEFAULT 0")
+    reservation_columns = {row[1] for row in conn.execute("PRAGMA table_info(ip_reservations)")}
+    if "kind" not in reservation_columns:
+        # Vormerkungen für Neues neben festen Reservierungen.
+        conn.execute("ALTER TABLE ip_reservations ADD COLUMN kind TEXT NOT NULL DEFAULT 'fixed'")
+        conn.execute("ALTER TABLE ip_reservations ADD COLUMN planned_type TEXT")
+        conn.execute("ALTER TABLE ip_reservations ADD COLUMN due TEXT")
+        conn.execute("ALTER TABLE ip_reservations ADD COLUMN created_by TEXT")
 
 
 def _row(r: Optional[sqlite3.Row]) -> Optional[dict]:

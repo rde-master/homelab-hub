@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% import "_ipam.html" as ip %}
+{% import "_ipam.html" as ip with context %}
 {% set c = s.category %}
 {% block title %}{{ c.name }} — IP-Adressen — Homelab Hub{% endblock %}
 {% block content %}
 {% call ui.header(c.name, c.note, sub=c.network ~ ((' · VLAN ' ~ c.vlan) if c.vlan else '') ~ (' · virtuelle Server' if c.virtual else '')) %}
   <a href="{{ u('/ipam') }}" class="btn btn-ghost btn-sm">{{ icon('arrow-left') }}Alle Kategorien</a>
+  {% if s.next_free %}<button type="button" class="btn btn-secondary btn-sm" onclick="ipamReserve('{{ s.next_free[0] }}', 'planned')">{{ icon('bookmark-plus') }}Nächste freie vormerken</button>{% endif %}
   <a href="{{ u('/ipam/' ~ c.id ~ '/edit') }}" class="btn btn-sm">{{ icon('pencil') }}Bearbeiten</a>
 {% endcall %}
 {{ ui.flash(msg, error) }}
@@ -23,12 +24,7 @@
         <div class="text-2xl font-semibold tabular-nums {{ 'text-error' if not s.free }}">{{ s.free }}</div></div>
     </div>
     {{ ip.usage_bar(s) }}
-    <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-base-content/60">
-      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full {{ ip.ipam_bg[c.color] }}"></span>{{ s.used }} belegt ({{ s.hosts }} Maschinen, {{ s.services }} Dienste)</span>
-      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-warning/70"></span>{{ s.reserved }} reserviert</span>
-      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-base-content/25"></span>{{ s.seen }} nur im Netz gesehen</span>
-      <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-base-200 ring-1 ring-base-300"></span>{{ s.free }} frei · {{ s.percent }} % ausgelastet</span>
-    </div>
+    {{ ip.legend(s, c) }}
     {% if s.children %}
     <div class="text-xs text-base-content/60">{{ s.delegated }} Adressen liegen in Unterkategorien und zählen dort:
       {% for ch in s.children %}<a href="{{ u('/ipam/' ~ ch.id) }}" class="badge badge-ghost badge-sm ml-1 hover:text-primary">{{ ch.name }}</a>{% endfor %}
@@ -43,7 +39,8 @@
         <span class="font-mono tabular-nums">{{ b.start }}{% if b.size > 1 %} – {{ b.end }}{% endif %}</span>
         <span class="flex items-center gap-1">
           <span class="text-xs text-base-content/50 tabular-nums">{{ b.size }}</span>
-          <button type="button" class="btn btn-ghost btn-xs" title="{{ b.start }} reservieren" onclick="ipamReserve('{{ b.start }}')">{{ icon('plus', 'size-3') }}</button>
+          <button type="button" class="btn btn-ghost btn-xs text-secondary" title="{{ b.start }} für Neues vormerken" onclick="ipamReserve('{{ b.start }}', 'planned')">{{ icon('bookmark-plus', 'size-3.5') }}</button>
+          <button type="button" class="btn btn-ghost btn-xs" title="{{ b.start }} fest reservieren" onclick="ipamReserve('{{ b.start }}', 'fixed')">{{ icon('plus', 'size-3') }}</button>
         </span>
       </li>
       {% else %}
@@ -93,7 +90,7 @@
       <thead><tr><th>Adresse</th><th>Status</th><th>Hardware / Belegt durch</th>{% if c.virtual %}<th>Proxmox-Host</th>{% endif %}<th>Dienste</th><th>Im Netz (UniFi)</th><th data-no-sort></th></tr></thead>
       <tbody>
       {% for a in rows %}
-        <tr class="{{ 'opacity-60' if a.status == 'free' }}">{{ ip.address_cells(a, '/ipam/' ~ c.id ~ ('?all=1' if show_all else ''), virtual=c.virtual) }}</tr>
+        <tr class="{{ ip.row_class(a) }}">{{ ip.address_cells(a, '/ipam/' ~ c.id ~ ('?all=1' if show_all else ''), virtual=c.virtual) }}</tr>
       {% else %}
         <tr><td colspan="{{ 7 if c.virtual else 6 }}" class="empty-row">Noch keine Adresse in diesem Bereich belegt.</td></tr>
       {% endfor %}
@@ -102,8 +99,8 @@
   </div>
 </div>
 
-<div class="panel">
-  <div class="panel-header">Adresse oder Bereich reservieren</div>
-  {{ ip.reservation_form('/ipam/' ~ c.id, s) }}
+<div class="panel" id="vormerken">
+  <div class="panel-header">Adresse vormerken oder reservieren</div>
+  {{ ip.reservation_form('/ipam/' ~ c.id, s, planned_types) }}
 </div>
 {% endblock %}

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% import "_ipam.html" as ip %}
+{% import "_ipam.html" as ip with context %}
 {% block title %}IP-Adressen — Homelab Hub{% endblock %}
 {% block content %}
 {% call ui.header('IP-Adressen', 'Netze und Bereiche als Kategorien: von wo bis wo, was darin steckt und wie viel noch frei ist.') %}
+  {% if summaries %}<a href="#vormerken" class="btn btn-secondary btn-sm">{{ icon('bookmark-plus') }}Adresse vormerken</a>{% endif %}
   <a href="{{ u('/ipam/new') }}" class="btn btn-primary btn-sm">{{ icon('plus') }}Kategorie anlegen</a>
 {% endcall %}
 {{ ui.flash(msg, error) }}
@@ -12,7 +13,10 @@
   {{ ui.kpi('Kategorien', totals.categories, 'network', 'primary', totals.size ~ ' Adressen insgesamt') }}
   {{ ui.kpi('Belegt', totals.used, 'server', 'success', 'durch Maschinen und Dienste') }}
   {{ ui.kpi('Reserviert', totals.reserved, 'key-round', 'warning' if totals.reserved else 'neutral',
-            (totals.seen ~ ' weitere nur im Netz gesehen') if totals.seen else 'manuell') }}
+            (totals.seen ~ ' weitere nur im Netz gesehen') if totals.seen else 'fest, manuell') }}
+  {{ ui.kpi('Vorgemerkt', totals.planned, 'bookmark', 'secondary' if totals.planned else 'neutral',
+            (totals.planned_attention ~ ' brauchen Aufmerksamkeit') if totals.planned_attention else
+            ((totals.planned_open ~ ' offen für Neues') if totals.planned else 'für Neues freihalten'), href='#vorgemerkt') }}
   {{ ui.kpi('Frei', totals.free, 'circle-check', 'info', 'in allen Kategorien') }}
 {% endcall %}
 
@@ -46,6 +50,7 @@
     <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/60">
       <span><span class="font-semibold text-base-content tabular-nums">{{ s.used }}</span> belegt</span>
       {% if s.reserved %}<span><span class="font-semibold text-base-content tabular-nums">{{ s.reserved }}</span> reserviert</span>{% endif %}
+      {% if s.planned %}<span class="inline-flex items-center gap-1 text-secondary">{{ icon('bookmark', 'size-3') }}<span class="font-semibold tabular-nums">{{ s.planned }}</span> vorgemerkt</span>{% endif %}
       {% if s.seen %}<span><span class="font-semibold text-base-content tabular-nums">{{ s.seen }}</span> nur im Netz</span>{% endif %}
       <span><span class="font-semibold text-base-content tabular-nums">{{ s.size }}</span> gesamt · {{ s.percent }} %</span>
     </div>
@@ -63,6 +68,83 @@
   </a>
   {% endfor %}
 </div>
+
+{# --- Für Neues vorgemerkt --- #}
+{% if summaries or planned %}
+<section class="panel mb-6 overflow-hidden border-t-4 border-t-secondary" id="vorgemerkt">
+  <div class="panel-header flex flex-wrap items-center justify-between gap-2">
+    <span class="inline-flex items-center gap-2">{{ icon('bookmark', 'size-4 text-secondary') }}Für Neues vorgemerkt
+      <span class="badge badge-secondary badge-soft badge-sm">{{ planned | length }}</span></span>
+    <span class="text-xs font-normal text-base-content/60">frei gehalten, bis der Eintrag angelegt ist — dann eingelöst</span>
+  </div>
+  <div class="grid items-start lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead><tr><th>Adresse</th><th>Wofür</th><th>Kategorie</th><th>Zustand</th><th></th></tr></thead>
+        <tbody>
+        {% for p in planned %}
+          <tr data-planned="{{ p.address }}">
+            <td class="font-mono text-sm tabular-nums">{{ p.address }}{% if p.address_end %}<span class="text-base-content/40"> – </span>{{ p.address_end }}
+              <div class="font-sans text-xs text-base-content/50">{{ p.size }} Adressen</div>{% endif %}</td>
+            <td>
+              <div class="flex items-center gap-1.5 font-medium">{{ icon(p.type_icon, 'size-3.5 text-secondary') }}{{ p.label }}
+                <span class="badge badge-ghost badge-xs">{{ p.type_label }}</span></div>
+              <div class="text-xs text-base-content/55">
+                {% if p.note %}{{ p.note }} · {% endif %}seit {{ p.created_at[:10] }}{% if p.created_by %} · {{ p.created_by }}{% endif %}
+                {% if p.due %} · <span class="{{ 'font-medium text-warning' if p.overdue }}">geplant bis {{ p.due }}</span>{% endif %}
+              </div>
+            </td>
+            <td class="text-sm">{% if p.category %}<a href="{{ u('/ipam/' ~ p.category.id) }}" class="hover:text-primary">{{ p.category.name }}</a>{% else %}<span class="text-base-content/40">—</span>{% endif %}</td>
+            <td>
+              {{ ui.dot_badge(p.state_label, p.state_variant) }}
+              {% if p.entries %}<div class="mt-1 text-xs">{% for e in p.entries[:3] %}<a href="{{ u('/entries/' ~ e.id) }}" class="link link-hover">{{ e.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+              {% if p.clients %}<div class="mt-1 text-xs text-error">{{ p.clients[0].name or 'unbekanntes Gerät' }}{% if p.clients[0].mac %} <span class="font-mono">{{ p.clients[0].mac }}</span>{% endif %}</div>{% endif %}
+            </td>
+            <td class="text-end">
+              <div class="flex flex-wrap justify-end gap-1">
+                {% if p.state in ('open', 'overdue') and not p.address_end %}
+                <a href="{{ ip.new_entry_url(p, planned_types) }}" class="btn btn-secondary btn-soft btn-xs">{{ icon('plus', 'size-3.5') }}Eintrag anlegen</a>
+                {% endif %}
+                <form method="post" action="{{ u('/ipam/reservations/' ~ p.id ~ '/delete') }}" onsubmit="return confirm('Vormerkung „{{ p.label }}“ aufheben?')">
+                  <input type="hidden" name="next" value="/ipam">
+                  <button type="submit" class="btn btn-xs {{ 'btn-success btn-soft' if p.state == 'fulfilled' else 'btn-ghost text-error' }}">{{ icon('check' if p.state == 'fulfilled' else 'x', 'size-3.5') }}{{ 'erledigt' if p.state == 'fulfilled' else 'aufheben' }}</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty-row">Noch nichts vorgemerkt. Rechts eine Kategorie wählen — der Hub nimmt die nächste freie Adresse.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" action="{{ u('/ipam/reservations/new') }}" id="vormerken" class="flex flex-col gap-3 border-base-300 bg-secondary/5 p-4 lg:border-l">
+      <input type="hidden" name="next" value="/ipam">
+      <input type="hidden" name="kind" value="planned">
+      <div class="text-sm font-semibold">Nächste freie Adresse vormerken</div>
+      <label class="field mb-0"><span class="field-label">In Kategorie</span>
+        <select class="select select-sm w-full" name="category_id" required>
+          {% for s in summaries %}<option value="{{ s.category.id }}" {{ 'disabled' if not s.next_free }}>{{ s.category.name }} — {{ s.next_free[0] if s.next_free else 'voll' }} ({{ s.free }} frei)</option>{% endfor %}
+        </select></label>
+      <div class="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+        <label class="field mb-0"><span class="field-label">Bezeichnung</span>
+          <input type="text" class="input input-sm w-full" name="label" required placeholder="z.B. neuer NAS"></label>
+        <label class="field mb-0"><span class="field-label">Anzahl</span>
+          <input type="number" class="input input-sm w-full" name="count" value="1" min="1" max="32"></label>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="field mb-0"><span class="field-label">Wird ein(e)</span>
+          <select class="select select-sm w-full" name="planned_type">{% for key, t in planned_types.items() %}<option value="{{ key }}">{{ t[0] }}</option>{% endfor %}</select></label>
+        <label class="field mb-0"><span class="field-label">Geplant bis</span>
+          <input type="date" class="input input-sm w-full" name="due"></label>
+      </div>
+      <label class="field mb-0"><span class="field-label">Notiz</span><input type="text" class="input input-sm w-full" name="note"></label>
+      <button type="submit" class="btn btn-secondary btn-sm" {{ 'disabled' if not summaries }}>{{ icon('bookmark-plus') }}Vormerken</button>
+      <p class="hint mt-0">Eine bestimmte Adresse oder einen Bereich vormerken: im Formular unten oder in der Kategorie bei einer freien Adresse.</p>
+    </form>
+  </div>
+</section>
+{% endif %}
 
 {% if orphans %}
 <div class="panel mb-6">
@@ -88,7 +170,7 @@
 
 <div class="grid items-start gap-6 lg:grid-cols-2">
   <div class="panel">
-    <div class="panel-header">Reservierungen <span class="badge badge-ghost badge-sm ml-1">{{ reservations | length }}</span></div>
+    <div class="panel-header">Feste Reservierungen <span class="badge badge-ghost badge-sm ml-1">{{ reservations | length }}</span></div>
     <div class="overflow-x-auto">
       <table class="data-table">
         <thead><tr><th>Adresse</th><th>Bezeichnung</th><th>Notiz</th><th></th></tr></thead>
@@ -106,15 +188,15 @@
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="4" class="empty-row">Keine Reservierungen.</td></tr>
+          <tr><td colspan="4" class="empty-row">Keine festen Reservierungen.</td></tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
   <div class="panel">
-    <div class="panel-header">Adresse oder Bereich reservieren</div>
-    {{ ip.reservation_form('/ipam') }}
+    <div class="panel-header">Bestimmte Adresse oder Bereich vormerken / reservieren</div>
+    {{ ip.reservation_form('/ipam', None, planned_types) }}
   </div>
 </div>
 {% endblock %}

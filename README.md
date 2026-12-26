@@ -396,6 +396,21 @@ Bereiche und bei Netzen bis 1024 Adressen auf Wunsch die vollständige Liste.
   (Zieladresse als IP; Hostnamen zählen nicht).
 - **Reserviert** wird manuell: einzelne Adresse oder Bereich (z.B.
   DHCP-Pool), mit Bezeichnung, optional MAC und Notiz.
+- **Für Neues vorgemerkt** werden Adressen für eine Maschine, einen Dienst
+  oder ein Gerät, das es noch nicht gibt — mit Bezeichnung, Art, optional
+  „geplant bis“ und Notiz. „Nächste freie Adresse vormerken“ nimmt in einer
+  Kategorie die nächste(n) freie(n) Adresse(n) (bis zu 32 auf einmal);
+  eine bestimmte Adresse lässt sich in der Kategorie bei jeder freien Zeile
+  vormerken. Vorgemerkte Adressen sind überall eigens gekennzeichnet
+  (violett, schraffiert im Auslastungsbalken, eigene Kennzahl, eigene
+  Liste „Für Neues vorgemerkt“) und zählen nicht als frei.
+  „Eintrag anlegen“ öffnet das Formular mit Adresse und Namen; das
+  Formular für neue Einträge bietet offene Vormerkungen zum Anklicken an.
+  Wird der Eintrag im Hub angelegt, ist die Vormerkung eingelöst und
+  verschwindet. Bleibt sie stehen (Eintrag auf anderem Weg entstanden)
+  oder ist das Datum vorbei, meldet der Handlungsbedarf das mit „Vormerkung
+  aufheben“; benutzt ein unbekanntes Gerät im Netz die Adresse, steht
+  die Vormerkung als „im Netz schon benutzt“ in der Liste.
 - **Nur im Netz** sind Adressen, die UniFi kennt, der Hub aber nicht.
 - Liegt eine Kategorie in einer anderen (z.B. „Server“ .10–.49 im
   „Heimnetz“ /24), zählen deren Adressen nur dort.

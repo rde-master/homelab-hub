@@ -4,6 +4,9 @@ Reservierungen und die Frage, welche Adresse wovon belegt ist.
 Belegt ist eine Adresse durch
 - einen Eintrag (Maschine oder Dienst) mit dieser Zieladresse,
 - eine manuelle Reservierung (einzelne Adresse oder Bereich, z.B. DHCP-Pool),
+- eine Vormerkung für etwas Neues, das es noch nicht gibt (Art `planned`):
+  Sie hält die Adresse frei, bis der Eintrag angelegt ist — dann gilt sie als
+  eingelöst (beim Anlegen im Hub wird sie automatisch aufgehoben),
 - einen UniFi-Client, den der Hub nicht kennt (nur wenn UniFi eingerichtet).
 
 Netz- und Broadcast-Adresse eines IPv4-Netzes zählen nicht als nutzbar
@@ -14,11 +17,18 @@ in 192.168.1.0/24) als eigene Kategorie führen.
 from __future__ import annotations
 
 import ipaddress
+from datetime import date
 from typing import Any, Optional
 
 from app import hardware, models, network
 
 COLORS = ["primary", "secondary", "accent", "info", "success", "warning", "error", "neutral"]
+# Was auf eine vorgemerkte Adresse kommen soll: (Bezeichnung, Symbol, Eintragsart für „Eintrag anlegen“)
+PLANNED_TYPES = {"host": ("Maschine", "server", "host"), "service": ("Dienst", "globe", "service"),
+                 "device": ("Gerät", "smartphone", "host")}
+PLANNED_STATES = {"open": ("offen", "secondary"), "fulfilled": ("eingelöst", "success"),
+                  "busy": ("im Netz schon benutzt", "error"), "overdue": ("überfällig", "warning"),
+                  "partial": ("teilweise eingelöst", "info")}
 MAX_LISTED_FREE = 1024  # so viele freie Einzeladressen höchstens auflisten
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -71,6 +81,8 @@ def validate_category(fields: dict) -> tuple[Optional[dict], Optional[str]]:
 
 
 def validate_reservation(fields: dict) -> tuple[Optional[dict], Optional[str]]:
+    """Feste Reservierung (`kind` fixed) oder Vormerkung für Neues (`kind` planned,
+    mit `planned_type` und optional `due` als JJJJ-MM-TT)."""
     label = (fields.get("label") or "").strip()
     if not label:
         return None, "Bezeichnung ist Pflicht."
@@ -83,11 +95,38 @@ def validate_reservation(fields: dict) -> tuple[Optional[dict], Optional[str]]:
         return None, "Bereichsende muss eine IP-Adresse sein."
     if end is not None and (end.version != start.version or int(end) < int(start)):
         return None, "Bereichsende muss hinter der Adresse liegen."
+    kind = "planned" if fields.get("kind") == "planned" else "fixed"
+    planned_type = due = None
+    if kind == "planned":
+        planned_type = fields.get("planned_type") if fields.get("planned_type") in PLANNED_TYPES else "host"
+        due = (fields.get("due") or "").strip() or None
+        if due:
+            try:
+                due = date.fromisoformat(due).isoformat()
+            except ValueError:
+                return None, "Geplant bis: bitte ein Datum angeben."
     return {
         "address": str(start), "address_end": str(end) if end is not None and end != start else None,
         "label": label, "mac": (fields.get("mac") or "").strip().lower() or None,
         "note": (fields.get("note") or "").strip() or None,
+        "kind": kind, "planned_type": planned_type, "due": due,
     }, None
+
+
+def taken_by_reservation(address: str, address_end: Optional[str] = None) -> Optional[dict]:
+    """Erste vorhandene Reservierung/Vormerkung, die sich mit dem Bereich überschneidet."""
+    start = parse_ip(address)
+    end = parse_ip(address_end) or start
+    if start is None:
+        return None
+    for r in models.list_ip_reservations():
+        rs = parse_ip(r["address"])
+        re_ = parse_ip(r["address_end"]) or rs
+        if rs is None or rs.version != start.version:
+            continue
+        if int(rs) <= int(end) and int(start) <= int(re_):
+            return r
+    return None
 
 
 def usable_bounds(net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> tuple[IPAddress, IPAddress]:
@@ -159,7 +198,7 @@ def collect_usage(include_unifi: bool = True) -> tuple[dict[tuple[int, int], dic
     def slot(ip: IPAddress) -> dict:
         return usage.setdefault((ip.version, int(ip)), {
             "ip": str(ip), "version": ip.version, "value": int(ip),
-            "hosts": [], "services": [], "reservations": [], "clients": [],
+            "hosts": [], "services": [], "reservations": [], "planned": [], "clients": [],
         })
 
     entries = models.list_entries()
@@ -187,8 +226,9 @@ def collect_usage(include_unifi: bool = True) -> tuple[dict[tuple[int, int], dic
         # Bereiche werden nicht einzeln aufgefächert, wenn sie riesig sind.
         if int(end) - int(start) > 65535:
             end = type(start)(int(start) + 65535)
+        bucket = "planned" if r.get("kind") == "planned" else "reservations"
         for value in range(int(start), int(end) + 1):
-            slot(type(start)(value))["reservations"].append(r)
+            slot(type(start)(value))[bucket].append(r)
 
     warnings: list[str] = []
     if include_unifi:
@@ -218,10 +258,15 @@ def collect_usage(include_unifi: bool = True) -> tuple[dict[tuple[int, int], dic
 
     for u in usage.values():
         u["status"] = ("used" if u["hosts"] or u["services"] else
-                       "reserved" if u["reservations"] else "seen")
+                       "reserved" if u["reservations"] else
+                       "planned" if u["planned"] else "seen")
+        # Vormerkung + Eintrag: eingelöst; Vormerkung + fremdes Gerät im Netz: Adresse ist gar nicht frei.
+        u["fulfilled"] = bool(u["planned"]) and u["status"] == "used"
+        u["planned_busy"] = u["status"] == "planned" and bool(u["clients"])
         u["conflict"] = len(u["hosts"]) > 1 or len({c["mac"] for c in u["clients"] if c.get("mac")}) > 1
         u["label"] = (u["hosts"][0]["name"] if u["hosts"] else
                       u["reservations"][0]["label"] if u["reservations"] else
+                      u["planned"][0]["label"] if u["planned"] else
                       u["services"][0]["name"] if u["services"] else
                       (u["clients"][0]["name"] or u["clients"][0]["mac"]) if u["clients"] else u["ip"])
     return usage, warnings
@@ -244,7 +289,7 @@ def assign(categories: list[dict], usage: dict) -> tuple[dict[int, list[dict]], 
         if matches:
             best = min(matches, key=lambda b: b[3] - b[2])
             by_cat[best[0]].append(u)
-        elif u["status"] != "reserved":
+        elif u["status"] not in ("reserved", "planned"):
             orphans.append(u)
     return by_cat, orphans
 
@@ -307,6 +352,7 @@ def summarize(cat: dict, addresses: list[dict], children: Optional[list[dict]] =
         taken.append(gateway_value)
     used = sum(1 for a in addresses if a["status"] == "used")
     reserved = sum(1 for a in addresses if a["status"] == "reserved")
+    planned = sum(1 for a in addresses if a["status"] == "planned")
     seen = sum(1 for a in addresses if a["status"] == "seen")
     gw_extra = 1 if gateway_value is not None and gateway_value not in {a["value"] for a in addresses} else 0
     free = size - len(addresses) - gw_extra
@@ -314,10 +360,11 @@ def summarize(cat: dict, addresses: list[dict], children: Optional[list[dict]] =
     return {
         "category": cat, "version": version,
         "start": _ip_str(version, lo), "end": _ip_str(version, hi), "size": size,
-        "used": used + gw_extra, "reserved": reserved, "seen": seen, "free": free,
+        "used": used + gw_extra, "reserved": reserved, "planned": planned, "seen": seen, "free": free,
         "percent": round(100 * (size - free) / size) if size else 0,
         "percent_used": round(100 * (used + gw_extra) / size, 1) if size else 0,
         "percent_reserved": round(100 * reserved / size, 1) if size else 0,
+        "percent_planned": round(100 * planned / size, 1) if size else 0,
         "percent_seen": round(100 * seen / size, 1) if size else 0,
         "next_free": [blocks[0]["start"]] if blocks else [],
         "free_blocks": blocks,
@@ -356,14 +403,18 @@ def overview(include_unifi: bool = True) -> dict[str, Any]:
     usage, warnings = collect_usage(include_unifi)
     by_cat, orphans = assign(categories, usage)
     summaries = [summarize(c, by_cat[c["id"]], children_of(c, categories)) for c in categories]
+    plans = planned_list(usage, categories)
     return {
         "summaries": summaries, "orphans": orphans, "warnings": warnings,
-        "suggestions": suggest_networks(orphans),
+        "suggestions": suggest_networks(orphans), "planned": plans,
         "totals": {
             "categories": len(categories),
             "size": sum(s["size"] for s in summaries),
             "used": sum(s["used"] for s in summaries),
             "reserved": sum(s["reserved"] for s in summaries),
+            "planned": len(plans),
+            "planned_open": sum(1 for p in plans if p["state"] in ("open", "overdue", "partial")),
+            "planned_attention": sum(1 for p in plans if p["state"] in ("fulfilled", "busy", "overdue")),
             "seen": sum(s["seen"] for s in summaries),
             "free": sum(s["free"] for s in summaries),
             "orphans": len(orphans),
@@ -407,7 +458,7 @@ def full_list(summary: dict) -> list[dict]:
             rows.append(by_value[value])
         elif gateway is not None and int(gateway) == value:
             rows.append({"ip": _ip_str(version, value), "value": value, "status": "gateway",
-                         "hosts": [], "services": [], "reservations": [], "clients": [], "conflict": False,
+                         "hosts": [], "services": [], "reservations": [], "planned": [], "clients": [], "conflict": False,
                          "label": "Gateway"})
         else:
             rows.append({"ip": _ip_str(version, value), "value": value, "status": "free"})
@@ -429,3 +480,92 @@ def next_free_in(category_id: int) -> Optional[str]:
     """Erste freie Adresse einer Kategorie (ohne UniFi, schnell)."""
     d = detail(category_id, include_unifi=False)
     return d["next_free"][0] if d and d["next_free"] else None
+
+
+# --- Vormerkungen für Neues --------------------------------------------------
+
+def category_of(ip: IPAddress, categories: list[dict]) -> Optional[dict]:
+    """Kleinste Kategorie, in der die Adresse liegt."""
+    best = None
+    for c in categories:
+        if ipaddress.ip_network(c["network"], strict=False).version != ip.version:
+            continue
+        lo, hi = category_bounds(c)
+        if lo <= int(ip) <= hi and (best is None or hi - lo < best[0]):
+            best = (hi - lo, c)
+    return best[1] if best else None
+
+
+def planned_list(usage: dict, categories: list[dict], today: Optional[date] = None) -> list[dict]:
+    """Alle Vormerkungen mit Zustand: offen, eingelöst (ein Eintrag benutzt die Adresse),
+    im Netz schon benutzt (fremdes Gerät), überfällig (Datum vorbei) bzw. teilweise eingelöst."""
+    today = today or date.today()
+    out = []
+    for r in models.list_ip_reservations():
+        if r.get("kind") != "planned":
+            continue
+        start = parse_ip(r["address"])
+        if start is None:
+            continue
+        end = parse_ip(r["address_end"]) or start
+        size = int(end) - int(start) + 1
+        slots = [usage.get((start.version, v)) for v in range(int(start), min(int(end), int(start) + 4095) + 1)]
+        slots = [u for u in slots if u]
+        entries = [h for u in slots for h in (u["hosts"] + u["services"])]
+        used = sum(1 for u in slots if u["status"] == "used")
+        busy = [c for u in slots if u["status"] == "planned" for c in u["clients"]]
+        overdue = bool(r.get("due")) and r["due"] < today.isoformat()
+        if used and used >= size:
+            state = "fulfilled"
+        elif busy:
+            state = "busy"
+        elif overdue:
+            state = "overdue"
+        elif used:
+            state = "partial"
+        else:
+            state = "open"
+        label, icon, entry_type = PLANNED_TYPES.get(r.get("planned_type") or "host", PLANNED_TYPES["host"])
+        cat = category_of(start, categories)
+        out.append({**r, "size": size, "state": state, "state_label": PLANNED_STATES[state][0],
+                    "state_variant": PLANNED_STATES[state][1], "type_label": label, "type_icon": icon,
+                    "entry_type": entry_type, "entries": entries, "clients": busy, "used": used,
+                    "category": cat, "overdue": overdue})
+    order = {"busy": 0, "fulfilled": 1, "overdue": 2, "partial": 3, "open": 4}
+    out.sort(key=lambda p: (order[p["state"]], p.get("due") or "9999", p["address"]))
+    return out
+
+
+def planned_state() -> list[dict]:
+    """Vormerkungen ohne UniFi-Abfrage (schnell) — für Handlungsbedarf und Eintragsformular."""
+    usage, _ = collect_usage(include_unifi=False)
+    return planned_list(usage, models.list_ip_categories())
+
+
+def free_addresses(category_id: int, count: int = 1) -> list[str]:
+    """Die ersten `count` freien Adressen einer Kategorie (ohne UniFi)."""
+    d = detail(category_id, include_unifi=False)
+    found: list[str] = []
+    if not d:
+        return found
+    for block in d["free_blocks"]:
+        first = parse_ip(block["start"])
+        for offset in range(min(block["size"], count - len(found))):
+            found.append(str(type(first)(int(first) + offset)))
+        if len(found) >= count:
+            break
+    return found
+
+
+def redeem(address: Optional[str]) -> list[dict]:
+    """Ein Eintrag mit dieser Adresse wurde angelegt: passende Einzel-Vormerkungen aufheben.
+    Zurück: die aufgehobenen Vormerkungen."""
+    ip = parse_ip(address)
+    if ip is None:
+        return []
+    done = []
+    for r in models.list_ip_reservations():
+        if r.get("kind") == "planned" and not r["address_end"] and parse_ip(r["address"]) == ip:
+            models.delete_ip_reservation(r["id"])
+            done.append(r)
+    return done

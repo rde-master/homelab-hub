@@ -862,7 +862,17 @@ def entry_new_form(request: Request) -> HTMLResponse:
         from_host=from_host,
         host_docker=_tab_dienste(from_host) if from_host and entry_type == "service" else None,
         selected_container=prefill_dockhand_container_id,
+        planned_choices=[] if external else _planned_choices(entry_type),
     )
+
+
+def _planned_choices(entry_type: str) -> list[dict]:
+    """Offene Einzel-Vormerkungen für das Eintragsformular — passende Art zuerst."""
+    try:
+        plans = [p for p in ipam.planned_state() if p["state"] in ("open", "overdue") and not p["address_end"]]
+    except Exception:  # noqa: BLE001 - das Formular darf daran nicht scheitern
+        return []
+    return sorted(plans, key=lambda p: (p["entry_type"] != entry_type, p["address"]))[:12]
 
 
 @app.post("/entries/new")
@@ -905,7 +915,8 @@ async def entry_new_submit(request: Request) -> HTMLResponse:
                       proxmox_node_choices=_proxmox_node_choices() if entry_type == "host" else [],
                       proxmox_key=str(form.get("proxmox_node", "")),
                       kuma_link=_kuma_link_from(form),
-                      source_link=_source_link_from(form))
+                      source_link=_source_link_from(form),
+                      planned_choices=[] if external else _planned_choices(entry_type))
 
     fields = dict(
         type=entry_type,
@@ -939,6 +950,9 @@ async def entry_new_submit(request: Request) -> HTMLResponse:
     models.set_exclusions(entry_id, excluded_ids)
 
     audit.log("entries", "eintrag_angelegt", actor=user["username"], name=name, type=entry_type)
+    for plan in ipam.redeem(fields["target_address"]):   # die vorgemerkte Adresse ist jetzt vergeben
+        audit.log("ipam", "vormerkung_eingeloest", actor=user["username"], label=plan["label"],
+                  address=plan["address"], eintrag=name)
     if not external and existence.check_entry(models.get_entry(entry_id))["findings"]:
         # Gibt es den Namen schon auf einem Ziel, sofort zur Entscheidung —
         # sonst legt der nächste Lauf ein Duplikat an oder scheitert daran.

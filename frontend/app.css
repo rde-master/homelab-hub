@@ -1930,3 +1930,11 @@ a.topo-name:hover { color: var(--kind); }
 .md pre { margin: 0.6rem 0; padding: 0.7rem 0.85rem; background: var(--color-base-200); border-radius: 0.5rem; overflow-x: auto; }
 .md pre code { background: none; padding: 0; }
 .md hr { margin: 0.9rem 0; border-color: var(--color-base-300); }
+
+/* IP-Adressen: für Neues vorgemerkt — schraffiert in der Zweitfarbe, damit es sich
+   von belegt (Kategoriefarbe) und fest reserviert (gelb) abhebt. */
+.ipam-planned {
+  background: repeating-linear-gradient(135deg,
+    color-mix(in oklab, var(--color-secondary) 85%, transparent) 0 3px,
+    color-mix(in oklab, var(--color-secondary) 45%, transparent) 3px 6px);
+}

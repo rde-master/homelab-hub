@@ -6,21 +6,51 @@
                     'warning': 'bg-warning/15 text-warning', 'error': 'bg-error/10 text-error', 'neutral': 'bg-base-300 text-base-content/70'} %}
 
 {% macro usage_bar(s) -%}
-<div class="flex h-2.5 w-full overflow-hidden rounded-full bg-base-200" title="{{ s.used }} belegt · {{ s.reserved }} reserviert · {{ s.seen }} nur im Netz gesehen · {{ s.free }} frei">
+<div class="flex h-2.5 w-full overflow-hidden rounded-full bg-base-200" title="{{ s.used }} belegt · {{ s.reserved }} reserviert · {{ s.planned }} vorgemerkt · {{ s.seen }} nur im Netz gesehen · {{ s.free }} frei">
   <div class="{{ ipam_bg[s.category.color] or 'bg-primary' }}" style="width: {{ s.percent_used }}%"></div>
   <div class="bg-warning/70" style="width: {{ s.percent_reserved }}%"></div>
+  <div class="ipam-planned" style="width: {{ s.percent_planned }}%"></div>
   <div class="bg-base-content/25" style="width: {{ s.percent_seen }}%"></div>
 </div>
+{%- endmacro %}
+
+{% macro legend(s, c) -%}
+<div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-base-content/60">
+  <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full {{ ipam_bg[c.color] }}"></span>{{ s.used }} belegt ({{ s.hosts }} Maschinen, {{ s.services }} Dienste)</span>
+  <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-warning/70"></span>{{ s.reserved }} reserviert</span>
+  <span class="inline-flex items-center gap-1.5"><span class="ipam-planned size-2.5 rounded-full"></span>{{ s.planned }} für Neues vorgemerkt</span>
+  <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-base-content/25"></span>{{ s.seen }} nur im Netz gesehen</span>
+  <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-base-200 ring-1 ring-base-300"></span>{{ s.free }} frei · {{ s.percent }} % ausgelastet</span>
+</div>
+{%- endmacro %}
+
+{% macro row_class(a) -%}
+{{ 'opacity-60' if a.status == 'free' else ('bg-secondary/5 [&>td:first-child]:border-l-2 [&>td:first-child]:border-l-secondary' if a.status == 'planned' else '') }}
 {%- endmacro %}
 
 {% macro status_badge(a) -%}
 {% if a.status == 'used' %}{{ ui.dot_badge('belegt', 'success') }}
 {% elif a.status == 'reserved' %}{{ ui.dot_badge('reserviert', 'warning') }}
+{% elif a.status == 'planned' %}<span class="badge badge-soft badge-secondary badge-sm gap-1 whitespace-nowrap font-medium">{{ icon('bookmark', 'size-3') }}vorgemerkt</span>
 {% elif a.status == 'seen' %}{{ ui.dot_badge('nur im Netz', 'neutral') }}
 {% elif a.status == 'gateway' %}{{ ui.dot_badge('Gateway', 'info') }}
 {% elif a.status == 'child' %}{{ ui.dot_badge('Unterkategorie', 'info') }}
 {% else %}<span class="text-xs text-base-content/40">frei</span>{% endif %}
+{% if a.fulfilled %}<span class="badge badge-success badge-soft badge-sm ml-1 gap-1" title="Die Adresse war vorgemerkt und ist jetzt vergeben — die Vormerkung kann weg">{{ icon('bookmark-check', 'size-3') }}eingelöst</span>{% endif %}
+{% if a.planned_busy %}<span class="badge badge-error badge-soft badge-sm ml-1" title="Ein Gerät im Netz benutzt die vorgemerkte Adresse schon">im Netz benutzt</span>{% endif %}
 {% if a.conflict %}<span class="badge badge-error badge-soft badge-sm ml-1" title="Mehrere Maschinen oder MAC-Adressen auf dieser IP">Konflikt</span>{% endif %}
+{%- endmacro %}
+
+{% macro planned_label(r, types) -%}
+{% set t = types.get(r.planned_type or 'host') %}
+<span class="inline-flex flex-wrap items-center gap-1.5 text-secondary">{{ icon('bookmark', 'size-3.5') }}<span class="font-medium">{{ r.label }}</span>
+  <span class="badge badge-ghost badge-xs gap-1 text-base-content/70">{{ icon(t[1], 'size-3') }}{{ t[0] }}</span>
+  {% if r.due %}<span class="text-xs text-base-content/50">bis {{ r.due }}</span>{% endif %}
+  {% if r.address_end %}<span class="text-xs text-base-content/50">({{ r.address }} – {{ r.address_end }})</span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro new_entry_url(r, types, ip=None) -%}
+{{ u('/entries/new') }}?{{ {'type': types.get(r.planned_type or 'host')[2], 'address': ip or r.address, 'name': r.label | lower | replace(' ', '-'), 'note': r.note or r.label} | urlencode }}
 {%- endmacro %}
 
 {% macro proxmox_cell(a) -%}
@@ -73,6 +103,7 @@
     <span class="inline-flex items-center gap-1.5">{{ icon('key-round', 'size-3.5 opacity-60') }}{{ r.label }}
       {% if r.address_end %}<span class="text-xs text-base-content/50">({{ r.address }} – {{ r.address_end }})</span>{% endif %}</span>
     {% endfor %}
+    {% for r in a.planned or [] %}{{ planned_label(r, planned_types) }}{% endfor %}
     {% if not a.hosts and not a.reservations and a.clients %}
     <span class="inline-flex items-center gap-1.5 text-base-content/70">{{ icon('wifi', 'size-3.5 opacity-60') }}{{ a.clients[0].name or 'unbekanntes Gerät' }}
       {% if a.clients[0].device %}<span class="badge badge-ghost badge-xs">{{ a.clients[0].device }}</span>{% endif %}</span>
@@ -99,38 +130,77 @@
   {% endfor %}
 </td>
 <td class="text-end">
+  <div class="flex justify-end gap-1 whitespace-nowrap">
   {% if a.status == 'free' %}
-  <button type="button" class="btn btn-ghost btn-xs" onclick="ipamReserve('{{ a.ip }}')">{{ icon('plus', 'size-3.5') }}reservieren</button>
+  <button type="button" class="btn btn-ghost btn-xs text-secondary" onclick="ipamReserve('{{ a.ip }}', 'planned')" title="Für etwas Neues vormerken">{{ icon('bookmark-plus', 'size-3.5') }}vormerken</button>
+  <button type="button" class="btn btn-ghost btn-xs" onclick="ipamReserve('{{ a.ip }}', 'fixed')">{{ icon('plus', 'size-3.5') }}reservieren</button>
   {% else %}
-  {% for r in a.reservations if not r.address_end %}
-  <form method="post" action="{{ u('/ipam/reservations/' ~ r.id ~ '/delete') }}" onsubmit="return confirm('Reservierung „{{ r.label }}“ aufheben?')">
+  {% for r in a.planned or [] if not r.address_end and a.status == 'planned' %}
+  <a href="{{ new_entry_url(r, planned_types) }}" class="btn btn-ghost btn-xs text-secondary" title="Eintrag mit dieser Adresse anlegen — die Vormerkung wird dabei eingelöst">{{ icon('plus', 'size-3.5') }}Eintrag anlegen</a>
+  {% endfor %}
+  {% for r in (a.reservations or []) + (a.planned or []) if not r.address_end %}
+  <form method="post" action="{{ u('/ipam/reservations/' ~ r.id ~ '/delete') }}" onsubmit="return confirm('{{ 'Vormerkung' if r.kind == 'planned' else 'Reservierung' }} „{{ r.label }}“ aufheben?')">
     <input type="hidden" name="next" value="{{ next_url }}">
-    <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('x', 'size-3.5') }}aufheben</button>
+    <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('x', 'size-3.5') }}{{ 'Vormerkung aufheben' if a.fulfilled else 'aufheben' }}</button>
   </form>
   {% endfor %}
   {% endif %}
+  </div>
 </td>
 {%- endmacro %}
 
-{% macro reservation_form(next_url, cat=None) -%}
-<form method="post" action="{{ u('/ipam/reservations/new') }}" id="ipam-reserve-form" class="grid gap-3 p-4 sm:grid-cols-2">
+{% macro reservation_form(next_url, cat=None, types=None) -%}
+<form method="post" action="{{ u('/ipam/reservations/new') }}" id="ipam-reserve-form" class="grid gap-3 p-4 sm:grid-cols-2" data-kind="planned">
   <input type="hidden" name="next" value="{{ next_url }}">
+  <div class="sm:col-span-2">
+    <span class="field-label block">Art</span>
+    <div class="join mt-1">
+      <label class="btn btn-sm join-item btn-secondary btn-active" data-kind-tab="planned">
+        <input type="radio" class="hidden" name="kind" value="planned" checked onchange="ipamKind(this.form)">{{ icon('bookmark-plus', 'size-4') }}Für Neues vormerken</label>
+      <label class="btn btn-sm join-item" data-kind-tab="fixed">
+        <input type="radio" class="hidden" name="kind" value="fixed" onchange="ipamKind(this.form)">{{ icon('key-round', 'size-4') }}Fest reservieren</label>
+    </div>
+    <p class="hint" data-kind-hint="planned">Hält die Adresse für eine Maschine, einen Dienst oder ein Gerät frei, das es noch nicht gibt. Legst du später den Eintrag mit dieser Adresse an, ist die Vormerkung eingelöst und verschwindet.</p>
+    <p class="hint hidden" data-kind-hint="fixed">Dauerhaft belegt, ohne Eintrag im Hub — z.B. DHCP-Pool, Drucker, Kamera.</p>
+  </div>
   <label class="field mb-0"><span class="field-label">Adresse</span>
     <input type="text" class="input input-sm w-full font-mono" name="address" id="ipam-reserve-address" required
            placeholder="{{ cat.next_free[0] if cat and cat.next_free else '192.168.1.50' }}"></label>
   <label class="field mb-0"><span class="field-label">Bis (optional, für Bereiche)</span>
     <input type="text" class="input input-sm w-full font-mono" name="address_end" placeholder="z.B. DHCP-Pool-Ende"></label>
   <label class="field mb-0"><span class="field-label">Bezeichnung</span>
-    <input type="text" class="input input-sm w-full" name="label" required placeholder="Drucker, DHCP-Pool, …"></label>
-  <label class="field mb-0"><span class="field-label">MAC (optional)</span>
+    <input type="text" class="input input-sm w-full" name="label" required placeholder="neuer NAS, Drucker, DHCP-Pool, …"></label>
+  <label class="field mb-0" data-kind-only="planned"><span class="field-label">Wird ein(e)</span>
+    <select class="select select-sm w-full" name="planned_type">
+      {% for key, t in (types or {}).items() %}<option value="{{ key }}">{{ t[0] }}</option>{% endfor %}
+    </select></label>
+  <label class="field mb-0" data-kind-only="planned"><span class="field-label">Geplant bis (optional)</span>
+    <input type="date" class="input input-sm w-full" name="due"></label>
+  <label class="field mb-0 hidden" data-kind-only="fixed"><span class="field-label">MAC (optional)</span>
     <input type="text" class="input input-sm w-full font-mono" name="mac"></label>
   <label class="field mb-0 sm:col-span-2"><span class="field-label">Notiz</span>
     <input type="text" class="input input-sm w-full" name="note"></label>
-  <div class="sm:col-span-2"><button type="submit" class="btn btn-primary btn-sm">{{ icon('plus') }}Reservieren</button></div>
+  <div class="sm:col-span-2"><button type="submit" class="btn btn-sm btn-secondary" data-submit>{{ icon('bookmark-plus') }}<span>Vormerken</span></button></div>
 </form>
 <script>
-function ipamReserve(ip) {
+function ipamKind(form) {
+  var kind = form.querySelector("[name=kind]:checked").value;
+  form.dataset.kind = kind;
+  form.querySelectorAll("[data-kind-only]").forEach(function (el) { el.classList.toggle("hidden", el.dataset.kindOnly !== kind); });
+  form.querySelectorAll("[data-kind-tab]").forEach(function (el) {
+    var on = el.dataset.kindTab === kind;
+    el.classList.toggle("btn-active", on);
+    el.classList.toggle(el.dataset.kindTab === "planned" ? "btn-secondary" : "btn-warning", on);
+  });
+  form.querySelectorAll("[data-kind-hint]").forEach(function (el) { el.classList.toggle("hidden", el.dataset.kindHint !== kind); });
+  var btn = form.querySelector("[data-submit]");
+  btn.classList.toggle("btn-secondary", kind === "planned"); btn.classList.toggle("btn-primary", kind !== "planned");
+  btn.querySelector("span").textContent = kind === "planned" ? "Vormerken" : "Reservieren";
+}
+function ipamReserve(ip, kind) {
   var f = document.getElementById("ipam-reserve-address");
+  var radio = f.form.querySelector("[name=kind][value=" + (kind || "planned") + "]");
+  if (radio) { radio.checked = true; ipamKind(f.form); }
   f.value = ip; f.scrollIntoView({behavior: "smooth", block: "center"}); f.form.querySelector("[name=label]").focus();
 }
 </script>

@@ -21,6 +21,20 @@ POPUP_RELEASES = 3
 
 # Punkt: (Symbol, Titel, Text, Pfad im Hub oder None)
 RELEASES: list[dict] = [
+    {"version": "0.54.0", "date": "2026-12-26", "title": "IP-Adressen für Neues vormerken", "items": [
+        ("bookmark-plus", "Adressen vormerken",
+         "Unter IP-Adressen lassen sich Adressen für eine neue Maschine, einen Dienst oder ein Gerät freihalten — "
+         "die nächste freie einer Kategorie mit einem Klick (auch mehrere auf einmal) oder eine bestimmte, "
+         "mit „geplant bis“ und Notiz.", "/ipam#vorgemerkt"),
+        ("bookmark", "Eigens gekennzeichnet",
+         "Vorgemerkte Adressen sind violett markiert: eigene Kennzahl, schraffiert im Auslastungsbalken, "
+         "hervorgehobene Zeilen in der Kategorie und eine eigene Liste mit Zustand (offen, eingelöst, überfällig, "
+         "im Netz schon benutzt).", "/ipam"),
+        ("bookmark-check", "Wird beim Anlegen eingelöst",
+         "„Eintrag anlegen“ füllt Adresse und Namen vor, das Formular für neue Einträge schlägt offene "
+         "Vormerkungen vor. Ist der Eintrag angelegt, verschwindet die Vormerkung; übrig gebliebene und "
+         "überfällige meldet der Handlungsbedarf.", "/ipam#vorgemerkt"),
+    ]},
     {"version": "0.53.0", "date": "2026-12-19", "title": "Pi-hole-Updates", "items": [
         ("package-check", "Pi-holes aus dem Hub aktualisieren",
          "Neuer Reiter „Updates“ unter Pi-hole-Sync: Versionsstand aller Pi-holes, und ein Klick aktualisiert sie "
