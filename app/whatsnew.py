@@ -21,6 +21,18 @@ POPUP_RELEASES = 3
 
 # Punkt: (Symbol, Titel, Text, Pfad im Hub oder None)
 RELEASES: list[dict] = [
+    {"version": "0.56.0", "date": "2026-12-26", "title": "MCP-Dienst", "items": [
+        ("bot", "Claude und Co. steuern den Hub",
+         "Integrationen → MCP-Dienst: Der Hub ist jetzt ein MCP-Server. Claude Desktop, Claude Code und andere "
+         "Clients lesen den Zustand des Heimnetzes und steuern Einträge, Proxmox, Container, Ansible, Updates, "
+         "Pi-hole, Backups und mehr — über gut 60 Werkzeuge.", "/mcp/settings"),
+        ("sliders-horizontal", "Du bestimmst, was erlaubt ist",
+         "Je Bereich Lesen und Ändern getrennt, jedes Werkzeug einzeln schaltbar, ab Werk nur Lesen. Spürbare "
+         "Änderungen kommen zuerst als Vorschau und laufen erst nach Bestätigung.", "/mcp/settings#werkzeuge"),
+        ("key-round", "Tokens je Client",
+         "Jeder Client bekommt sein eigenes Token mit eigenen Rechten und Ablaufdatum, jederzeit widerrufbar. "
+         "Alle Aufrufe sind auf der Seite und im Protokoll nachvollziehbar.", "/mcp/settings#tokens"),
+    ]},
     {"version": "0.55.0", "date": "2026-12-26", "title": "Container-Assistent", "items": [
         ("box", "Neue LXC-Container aus dem Hub",
          "Betrieb → Container anlegen: Knoten, Template, Ressourcen, Netzwerk und Zugang in einem Formular — "

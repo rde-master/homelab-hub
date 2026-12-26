@@ -310,6 +310,37 @@ CREATE TABLE IF NOT EXISTS provision_jobs (
     finished_at TEXT
 );
 
+-- MCP-Dienst (app/mcp.py): Zugangstokens für MCP-Clients (nur der Hash wird
+-- gespeichert) mit eigenen Rechten je Bereich (JSON {bereich: none|read|write}),
+-- und die letzten Aufrufe der Werkzeuge.
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    hint TEXT NOT NULL,
+    scopes TEXT NOT NULL DEFAULT '{}',
+    expires_at TEXT,
+    revoked_at TEXT,
+    last_used_at TEXT,
+    last_ip TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mcp_calls (
+    id INTEGER PRIMARY KEY,
+    token_id INTEGER REFERENCES mcp_tokens(id) ON DELETE SET NULL,
+    token_label TEXT,
+    tool TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message TEXT,
+    duration_ms INTEGER,
+    ip TEXT,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS entry_exclusions (
     entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
     target_id INTEGER NOT NULL REFERENCES targets(id) ON DELETE CASCADE,
@@ -1115,7 +1146,7 @@ def delete_uptimekuma_connection(connection_id: int) -> None:
 # --- ansible_* (Playbooks aus GitLab, Zugangsdaten, Zeitpläne, Läufe) ----
 
 # Tabellen ohne `updated_at` (Läufe/Aufträge: haben stattdessen `finished_at`).
-_NO_UPDATED_AT = {"ansible_runs", "pihole_jobs", "backup_runs", "provision_jobs"}
+_NO_UPDATED_AT = {"ansible_runs", "pihole_jobs", "backup_runs", "provision_jobs", "mcp_calls"}
 
 
 def _insert(table: str, fields: dict) -> int:
@@ -1394,6 +1425,56 @@ def fail_orphaned_provision_jobs() -> int:
             "UPDATE provision_jobs SET status = 'failed', finished_at = ?, "
             "output = output || '\n[Homelab Hub wurde neu gestartet — abgebrochen]\n' WHERE status IN ('running', 'queued')",
             (now(),)).rowcount
+
+
+# --- MCP-Dienst (app/mcp.py) -----------------------------------------------------
+
+def list_mcp_tokens() -> list[dict]:
+    with connect() as conn:
+        return _rows(conn.execute("SELECT * FROM mcp_tokens ORDER BY revoked_at IS NOT NULL, label COLLATE NOCASE"))
+
+
+def get_mcp_token(token_id: int) -> Optional[dict]:
+    return _get("mcp_tokens", token_id)
+
+
+def get_mcp_token_by_hash(token_hash: str) -> Optional[dict]:
+    with connect() as conn:
+        return _row(conn.execute("SELECT * FROM mcp_tokens WHERE token_hash = ?", (token_hash,)).fetchone())
+
+
+def create_mcp_token(**fields: Any) -> int:
+    return _insert("mcp_tokens", fields)
+
+
+def update_mcp_token(token_id: int, **fields: Any) -> None:
+    _update("mcp_tokens", token_id, fields)
+
+
+def delete_mcp_token(token_id: int) -> None:
+    _delete("mcp_tokens", token_id)
+
+
+def touch_mcp_token(token_id: int, ip: str) -> None:
+    """Zuletzt benutzt — ohne updated_at, das zeigt Änderungen an den Rechten."""
+    with connect() as conn:
+        conn.execute("UPDATE mcp_tokens SET last_used_at = ?, last_ip = ? WHERE id = ?", (now(), ip, token_id))
+
+
+def add_mcp_call(keep: int = 1000, **fields: Any) -> int:
+    call_id = _insert("mcp_calls", fields)
+    if call_id % 50 == 0:   # gelegentlich aufräumen: nur die letzten `keep` Aufrufe bleiben
+        with connect() as conn:
+            conn.execute("DELETE FROM mcp_calls WHERE id <= ?", (call_id - keep,))
+    return call_id
+
+
+def list_mcp_calls(limit: int = 50, token_id: Optional[int] = None) -> list[dict]:
+    with connect() as conn:
+        if token_id:
+            return _rows(conn.execute("SELECT * FROM mcp_calls WHERE token_id = ? ORDER BY id DESC LIMIT ?",
+                                      (token_id, limit)))
+        return _rows(conn.execute("SELECT * FROM mcp_calls ORDER BY id DESC LIMIT ?", (limit,)))
 
 
 def fail_orphaned_pihole_jobs() -> int:

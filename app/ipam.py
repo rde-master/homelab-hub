@@ -542,6 +542,58 @@ def planned_state() -> list[dict]:
     return planned_list(usage, models.list_ip_categories())
 
 
+MAX_PLANNED_AT_ONCE = 32
+
+
+def create_reservations(values: dict, category_id: Optional[int] = None, count: int = 1,
+                        actor: Optional[str] = None) -> tuple[list[dict], Optional[str]]:
+    """Feste Reservierung oder Vormerkung anlegen (Formular der IP-Seite und MCP). Eine Vormerkung
+    ohne Adresse, aber mit Kategorie nimmt die nächste(n) freie(n) Adresse(n) dort (`count`, höchstens
+    MAX_PLANNED_AT_ONCE). Zurück: (angelegte Felder, Fehler) — bei einem Fehler wird nichts angelegt."""
+    from app import audit
+    planned = values.get("kind") == "planned"
+    count = max(1, min(MAX_PLANNED_AT_ONCE, int(count or 1)))
+    if planned and not str(values.get("address") or "").strip() and category_id is not None:
+        category = models.get_ip_category(category_id)
+        if not category:
+            return [], "Kategorie nicht gefunden."
+        addresses = free_addresses(category["id"], count)
+        if len(addresses) < count:
+            return [], f"In „{category['name']}“ sind nur noch {len(addresses)} Adressen frei."
+    else:
+        addresses = [str(values.get("address") or "")]
+    checked = []
+    usage = None
+    for index, address in enumerate(addresses):
+        label = values.get("label") or ""
+        if len(addresses) > 1:
+            label = f"{label.strip()} ({index + 1}/{len(addresses)})"
+        fields, error = validate_reservation({**values, "address": address, "label": label})
+        if error:
+            return [], error
+        if planned:
+            clash = taken_by_reservation(fields["address"], fields["address_end"])
+            if clash:
+                what = "vorgemerkt" if clash.get("kind") == "planned" else "reserviert"
+                return [], f"{fields['address']} ist schon {what}: {clash['label']}"
+            if usage is None:
+                usage, _ = collect_usage(include_unifi=False)
+            start = parse_ip(fields["address"])
+            end = parse_ip(fields["address_end"]) or start
+            busy = next((u for v in range(int(start), min(int(end), int(start) + 4095) + 1)
+                         if (u := usage.get((start.version, v))) and u["status"] == "used"), None)
+            if busy:
+                return [], f"{busy['ip']} ist schon belegt: {busy['label']}"
+        checked.append(fields)
+    for fields in checked:
+        models.create_ip_reservation(**fields, created_by=actor)
+    first = checked[0]
+    audit.log("ipam", "vormerkung_angelegt" if planned else "reservierung_angelegt", actor=actor,
+              label=values.get("label"), adressen=[c["address"] for c in checked], address_end=first["address_end"],
+              art=first["planned_type"], bis=first["due"])
+    return checked, None
+
+
 def free_addresses(category_id: int, count: int = 1) -> list[str]:
     """Die ersten `count` freien Adressen einer Kategorie (ohne UniFi)."""
     d = detail(category_id, include_unifi=False)

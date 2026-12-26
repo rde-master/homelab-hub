@@ -112,9 +112,6 @@ def _ipam_back(form, msg: Optional[str] = None, error: Optional[str] = None) -> 
     return redirect(back + sep + urlencode({"msg": msg} if msg else {"error": error}))
 
 
-MAX_PLANNED_AT_ONCE = 32
-
-
 @router.post("/ipam/reservations/new")
 async def ipam_reservation_new(request: Request) -> RedirectResponse:
     """Feste Reservierung oder Vormerkung für Neues. Eine Vormerkung ohne Adresse, aber mit
@@ -125,41 +122,13 @@ async def ipam_reservation_new(request: Request) -> RedirectResponse:
     planned = values["kind"] == "planned"
     raw_category = str(form.get("category_id") or "")
     raw_count = str(form.get("count") or "1")
-    count = max(1, min(MAX_PLANNED_AT_ONCE, int(raw_count))) if raw_count.isdigit() else 1
-    if planned and not values["address"].strip() and raw_category.isdigit():
-        category = models.get_ip_category(int(raw_category))
-        if not category:
-            return _ipam_back(form, error="Kategorie nicht gefunden.")
-        addresses = ipam.free_addresses(category["id"], count)
-        if len(addresses) < count:
-            return _ipam_back(form, error=f"In „{category['name']}“ sind nur noch {len(addresses)} Adressen frei.")
-    else:
-        addresses = [values["address"]]
-    created = []
-    for index, address in enumerate(addresses):
-        label = values["label"] if len(addresses) == 1 else f"{values['label'].strip()} ({index + 1}/{len(addresses)})"
-        fields, error = ipam.validate_reservation({**values, "address": address, "label": label})
-        if error:
-            return _ipam_back(form, error=error)
-        if planned:
-            clash = ipam.taken_by_reservation(fields["address"], fields["address_end"])
-            if clash:
-                what = "vorgemerkt" if clash.get("kind") == "planned" else "reserviert"
-                return _ipam_back(form, error=f"{fields['address']} ist schon {what}: {clash['label']}")
-            usage, _ = ipam.collect_usage(include_unifi=False)
-            start = ipam.parse_ip(fields["address"])
-            end = ipam.parse_ip(fields["address_end"]) or start
-            busy = next((u for v in range(int(start), min(int(end), int(start) + 4095) + 1)
-                         if (u := usage.get((start.version, v))) and u["status"] == "used"), None)
-            if busy:
-                return _ipam_back(form, error=f"{busy['ip']} ist schon belegt: {busy['label']}")
-        models.create_ip_reservation(**fields, created_by=user["username"])
-        created.append(fields)
+    created, error = ipam.create_reservations(
+        values, category_id=int(raw_category) if raw_category.isdigit() and not values["address"].strip() else None,
+        count=int(raw_count) if raw_count.isdigit() else 1, actor=user["username"])
+    if error:
+        return _ipam_back(form, error=error)
     first, last = created[0], created[-1]
     span = first["address"] + (f" – {last['address_end'] or last['address']}" if len(created) > 1 or first["address_end"] else "")
-    audit.log("ipam", "vormerkung_angelegt" if planned else "reservierung_angelegt", actor=user["username"],
-              label=values["label"], adressen=[c["address"] for c in created], address_end=first["address_end"],
-              art=first["planned_type"], bis=first["due"])
     return _ipam_back(form, msg=(f"Vorgemerkt für {values['label'].strip()}: " if planned else "Reserviert: ") + span)
 
 

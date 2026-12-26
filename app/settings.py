@@ -50,6 +50,9 @@ DEFAULTS: dict[str, str] = {
     "setup_sshkey_playbook": "builtin:ssh_key_deploy.yml",
     "setup_rootssh_playbook": "builtin:root_ssh_lxc.yml",
     "setup_credential_id": "",
+    # MCP-Dienst (app/mcp.py): an/aus und welche Bereiche/Werkzeuge aktiv sind (JSON)
+    "mcp_enabled": "0",
+    "mcp_config": "{}",
     # Backup-Überwachung (app/backup.py)
     "backup_refresh_minutes": "30",
     "backup_grace_hours": "6",

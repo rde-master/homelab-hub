@@ -17,7 +17,7 @@ SENSITIVE_KEYS = {
     "authorization", "identity_secret",
 }
 
-CATEGORIES = {"auth", "entries", "targets", "sources", "dashboards", "termix", "dockhand", "ansible", "uptimekuma", "dashy", "ipam", "backup", "homeassistant", "pihole", "settings", "sync", "system", "widgets", "github", "pushover", "notify"}
+CATEGORIES = {"auth", "entries", "targets", "sources", "dashboards", "termix", "dockhand", "ansible", "uptimekuma", "dashy", "ipam", "backup", "homeassistant", "pihole", "settings", "sync", "system", "widgets", "github", "pushover", "notify", "mcp"}
 
 
 def _is_sensitive(key: str) -> bool:

@@ -959,6 +959,40 @@ Pushover und Home Assistant führen je ein eigenes Gedächtnis und arbeiten
 unabhängig voneinander. „Zugang prüfen“ fragt Pushover, ob Token und
 Schlüssel gelten, ohne etwas zu senden; „Testnachricht“ schickt eine.
 
+### MCP-Dienst — Claude & Co. steuern den Hub
+
+Unter **Integrationen → MCP-Dienst** (`/mcp/settings`) wird der Hub zum
+MCP-Server (Model Context Protocol): Claude Desktop, Claude Code und andere
+MCP-Clients lesen und steuern das Heimnetz über gut 60 Werkzeuge — Einträge,
+DNS & Proxy, IP-Adressen, Proxmox, Container-Assistent, Ansible, Updates,
+Pi-hole, Backup, Geräte/Wake-on-LAN und Uptime Kuma.
+
+- **Endpunkt:** `POST /mcp` (Streamable HTTP, zustandslos, JSON-Antworten),
+  Anmeldung mit `Authorization: Bearer hhmcp_…`. Claude Code:
+  `claude mcp add --transport http homelab-hub https://hub.example/mcp --header "Authorization: Bearer <TOKEN>"`;
+  Claude Desktop über `npx mcp-remote` (die Seite zeigt die fertige
+  Konfiguration).
+- **Freigabe in drei Stufen**, alle müssen zustimmen: der Dienst selbst
+  (ab Werk aus), je Bereich ein Schalter für Lesen und einer für Ändern
+  (ab Werk: Lesen an, Ändern aus) plus jedes Werkzeug einzeln, und das Token
+  mit eigenen Rechten je Bereich (nichts, lesen, ändern).
+- **Tokens:** je Client eines, mit Ablaufdatum, zuletzt benutzt (Zeit, IP),
+  jederzeit widerrufbar. Gespeichert wird nur ein Hash — der Klartext steht
+  einmal nach dem Anlegen da. Zehn falsche Tokens von einer IP in zehn
+  Minuten sperren sie vorübergehend.
+- **Vorschau:** Werkzeuge, die spürbar etwas ändern (Eintrag löschen oder
+  abschalten, Gast stoppen, Container anlegen, Ansible-Läufe, Pi-hole-Updates,
+  echter Abgleich …), antworten zuerst mit einer Vorschau und führen erst mit
+  `confirm: true` aus.
+- **Grenzen:** über MCP nie Einstellungen oder Verbindungen ändern, Benutzer
+  oder Tokens verwalten oder Geheimnisse lesen — Passwörter, Tokens und
+  Schlüssel werden aus jeder Antwort gefiltert.
+- **Nachvollziehbar:** die letzten Aufrufe stehen auf der Seite; jede
+  ausgeführte Änderung zusätzlich im Protokoll (Kategorie `mcp`), und in allen
+  Protokollen steht „mcp:<Token>“ als Auslöser.
+- Von außerhalb des Heimnetzes nur über HTTPS (Reverse Proxy) oder VPN
+  erreichbar machen.
+
 ### Was ist neu
 
 Unter **Was ist neu** (unten im Menü) steht, was mit jeder Version

@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}MCP-Dienst — Homelab Hub{% endblock %}
+{% block content %}
+{% set area_labels = {} %}{% for a in areas %}{% set _ = area_labels.update({a.id: a.label}) %}{% endfor %}
+{% call ui.header('MCP-Dienst', 'Der Hub als MCP-Server: Claude Desktop, Claude Code und andere MCP-Clients lesen und steuern das Heimnetz über Werkzeuge. Was erlaubt ist, legst du hier fest — je Bereich, je Werkzeug und je Token.') %}
+  <form method="post" action="{{ u('/mcp/settings/enabled') }}">
+    <input type="hidden" name="enabled" value="{{ '0' if enabled else '1' }}">
+    {% if enabled %}
+    <button type="submit" class="btn btn-sm" onclick="return confirm('MCP-Dienst ausschalten? Alle Clients verlieren sofort den Zugriff.')">{{ icon('power') }}Ausschalten</button>
+    {% else %}
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('power') }}Einschalten</button>
+    {% endif %}
+  </form>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% if fresh %}
+{% call ui.alert('success', 'Neues Token — nur jetzt sichtbar') %}
+  <p class="mb-2">Kopiere es jetzt; der Hub speichert nur einen Hash und kann es später nicht mehr anzeigen.</p>
+  <div data-fresh-token>{{ ui.copy(fresh) }}</div>
+  <div class="mt-3 grid gap-2">
+    {{ ui.copy('claude mcp add --transport http homelab-hub ' ~ endpoint ~ ' --header "Authorization: Bearer ' ~ fresh ~ '"', 'Claude Code', 'im Terminal') }}
+  </div>
+{% endcall %}
+{% endif %}
+
+{% set active_tokens = tokens | selectattr('state', 'equalto', 'active') | list %}
+{% call ui.kpis() %}
+  {{ ui.kpi('Dienst', 'an' if enabled else 'aus', 'bot', 'success' if enabled else 'neutral', endpoint if enabled else 'antwortet nicht, solange aus') }}
+  {{ ui.kpi('Aktive Werkzeuge', active_tools ~ ' / ' ~ total_tools, 'sliders-horizontal', 'primary' if active_tools else 'neutral', 'nach Bereichen und Schaltern unten', href='#werkzeuge') }}
+  {{ ui.kpi('Tokens', active_tokens | length, 'key-round', 'info' if active_tokens else 'neutral', (tokens | length - active_tokens | length) ~ ' widerrufen/abgelaufen', href='#tokens') }}
+  {{ ui.kpi('Letzte Aufrufe', calls | length, 'list-checks', 'error' if calls | selectattr('status', 'equalto', 'error') | list else 'neutral', ('zuletzt ' ~ (calls[0].created_at | dt)) if calls else 'noch keine', href='#aufrufe') }}
+{% endcall %}
+
+<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
+  <div class="flex min-w-0 flex-col gap-6">
+
+    {# --- Tokens --- #}
+    <section class="panel" id="tokens">
+      <div class="panel-header"><span class="flex items-center gap-2">{{ icon('key-round', 'size-4 text-primary') }}Tokens</span>
+        <span class="text-xs font-normal text-base-content/55">je Client eines — mit eigenen Rechten, jederzeit widerrufbar</span></div>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead><tr><th>Bezeichnung</th><th>Rechte</th><th>Zuletzt benutzt</th><th>Läuft ab</th><th></th></tr></thead>
+          <tbody>
+          {% for t in tokens %}
+            <tr data-token-row="{{ t.label }}" class="{{ 'opacity-55' if t.state != 'active' }}">
+              <td>
+                <div class="flex items-center gap-2 font-medium">{{ t.label }}
+                  {% if t.state == 'revoked' %}{{ ui.dot_badge('widerrufen', 'error') }}{% elif t.state == 'expired' %}{{ ui.dot_badge('abgelaufen', 'warning') }}{% endif %}</div>
+                <div class="font-mono text-xs text-base-content/50">{{ t.hint }}</div>
+              </td>
+              <td class="min-w-48 text-xs">
+                {% set w = [] %}{% set r = [] %}
+                {% for aid, sc in t.scope_map.items() %}{% if sc == 'write' %}{% set _ = w.append(area_labels[aid]) %}{% elif sc == 'read' %}{% set _ = r.append(area_labels[aid]) %}{% endif %}{% endfor %}
+                {% set total = areas | length %}
+                {% if w | length == total %}<span class="font-semibold text-warning">alles ändern</span>
+                {% elif not w and r | length == total %}<span class="font-semibold text-info">alles lesen</span>
+                {% elif not w and not r %}<span class="text-base-content/50">nichts</span>
+                {% else %}
+                  {% if w %}<div><span class="font-semibold text-warning">ändern:</span> {{ w | join(', ') }}</div>{% endif %}
+                  {% if r %}<div><span class="font-semibold text-info">lesen:</span> {{ 'alle übrigen' if (w | length) + (r | length) == total else r | join(', ') }}</div>{% endif %}
+                {% endif %}
+              </td>
+              <td class="whitespace-nowrap text-xs">{{ (t.last_used_at | dt) if t.last_used_at else '—' }}{% if t.last_ip %}<div class="font-mono text-base-content/50">{{ t.last_ip }}</div>{% endif %}</td>
+              <td class="whitespace-nowrap text-xs">{{ (t.expires_at | dt) if t.expires_at else 'nie' }}</td>
+              <td class="text-end">
+                <div class="flex justify-end gap-1 whitespace-nowrap">
+                  {% if t.state == 'active' %}
+                  <a href="{{ u('/mcp/settings?edit=' ~ t.id) }}#token-form" class="btn btn-ghost btn-xs btn-square" title="Rechte ändern" aria-label="Rechte ändern">{{ icon('pencil', 'size-3.5') }}</a>
+                  <form method="post" action="{{ u('/mcp/tokens/' ~ t.id ~ '/revoke') }}" onsubmit="return confirm('Token „{{ t.label }}“ widerrufen? Der Client verliert sofort den Zugriff.')">
+                    <button type="submit" class="btn btn-ghost btn-xs btn-square text-error" title="widerrufen" aria-label="widerrufen">{{ icon('ban', 'size-3.5') }}</button>
+                  </form>
+                  {% else %}
+                  <form method="post" action="{{ u('/mcp/tokens/' ~ t.id ~ '/delete') }}">
+                    <button type="submit" class="btn btn-ghost btn-xs btn-square" title="entfernen" aria-label="entfernen">{{ icon('x', 'size-3.5') }}</button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="empty-row">Noch kein Token — unten eines anlegen.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% set e = editing or {} %}
+      <form method="post" action="{{ u('/mcp/tokens') }}" class="border-t border-base-300 p-5" id="token-form">
+        <div class="mb-3 font-semibold">{{ 'Rechte von „' ~ e.label ~ '“' if editing else 'Neues Token' }}</div>
+        {% if editing %}<input type="hidden" name="token_id" value="{{ e.id }}">{% endif %}
+        <div class="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+          <label class="field mb-0"><span class="field-label">Bezeichnung</span>
+            <input type="text" class="input w-full" name="label" required maxlength="60" value="{{ e.label or '' }}" placeholder="z.B. Claude Desktop Laptop"></label>
+          {% if not editing %}
+          <label class="field mb-0"><span class="field-label">Läuft ab</span>
+            <select class="select w-full" name="expires_days">
+              {% for days, text in expiry_choices %}<option value="{{ days }}" {{ 'selected' if days == 90 }}>{{ text }}</option>{% endfor %}
+            </select></label>
+          {% endif %}
+        </div>
+        <div class="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-base-content/60">Alle Bereiche:</span>
+          {% for sc, text in [('none', 'nichts'), ('read', 'lesen'), ('write', 'ändern')] %}
+          <button type="button" class="btn btn-ghost btn-xs" data-scope-all="{{ sc }}">{{ text }}</button>
+          {% endfor %}
+        </div>
+        <div class="grid gap-x-6 gap-y-1.5 sm:grid-cols-2" data-scope-grid>
+          {% for a in areas %}
+          {% set cur = (editing_scopes or {}).get(a.id, 'read') %}
+          <div class="flex items-center justify-between gap-3 rounded-lg px-2 py-1 hover:bg-base-200/60">
+            <span class="flex min-w-0 items-center gap-2 text-sm">{{ icon(a.icon, 'size-4 text-base-content/50') }}<span class="truncate">{{ a.label }}</span></span>
+            <select class="select select-xs w-28" name="scope_{{ a.id }}" aria-label="Rechte für {{ a.label }}">
+              {% for sc, text in [('none', '—'), ('read', 'lesen'), ('write', 'ändern')] %}
+              <option value="{{ sc }}" {{ 'selected' if cur == sc }}>{{ text }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="hint mt-3">Ein Werkzeug steht einem Client nur zur Verfügung, wenn der Bereich unten freigegeben, das Werkzeug an und das Token für den Bereich berechtigt ist. „Ändern“ schließt Lesen ein.</p>
+        <div class="mt-4 flex gap-2">
+          <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}{{ 'Speichern' if editing else 'Token erzeugen' }}</button>
+          {% if editing %}<a href="{{ u('/mcp/settings') }}#tokens" class="btn btn-ghost btn-sm">Abbrechen</a>{% endif %}
+        </div>
+      </form>
+    </section>
+
+    {# --- Bereiche und Werkzeuge --- #}
+    <form method="post" action="{{ u('/mcp/settings/config') }}" class="panel" id="werkzeuge">
+      <div class="panel-header"><span class="flex items-center gap-2">{{ icon('sliders-horizontal', 'size-4 text-primary') }}Bereiche und Werkzeuge</span>
+        <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button></div>
+      <div class="divide-y divide-base-300">
+        {% for a in areas %}
+        <div class="p-5" data-area="{{ a.id }}">
+          <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 font-semibold">{{ icon(a.icon, 'size-4 text-base-content/60') }}{{ a.label }}</div>
+              <div class="text-xs text-base-content/55">{{ a.note }}</div>
+            </div>
+            <div class="flex items-center gap-4 text-sm">
+              <label class="flex items-center gap-2"><input type="checkbox" class="toggle toggle-info toggle-sm" name="area_{{ a.id }}_read" {{ 'checked' if a.read }}>Lesen</label>
+              <label class="flex items-center gap-2"><input type="checkbox" class="toggle toggle-warning toggle-sm" name="area_{{ a.id }}_write" {{ 'checked' if a.write }}>Ändern</label>
+            </div>
+          </div>
+          <div class="grid gap-1 md:grid-cols-2">
+            {% for t in a.tools %}
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-base-200/60 {{ 'opacity-50' if not t.active }}" title="{{ t.description }}" data-tool="{{ t.name }}">
+              <input type="checkbox" class="checkbox checkbox-xs mt-0.5" name="tool_{{ t.name }}" {{ 'checked' if t.on }}>
+              <span class="min-w-0">
+                <span class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-sm">{{ t.title }}</span>
+                  {% if t.kind == 'write' %}<span class="badge badge-warning badge-soft badge-xs">ändert</span>{% else %}<span class="badge badge-info badge-soft badge-xs">liest</span>{% endif %}
+                  {% if t.dangerous %}<span class="badge badge-error badge-soft badge-xs" title="antwortet zuerst mit einer Vorschau, ausgeführt erst mit confirm=true">Vorschau</span>{% endif %}
+                </span>
+                <span class="block font-mono text-[0.7rem] text-base-content/45">{{ t.name }}</span>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="flex justify-end border-t border-base-300 p-4"><button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}Speichern</button></div>
+    </form>
+  </div>
+
+  {# --- rechte Spalte --- #}
+  <div class="flex min-w-0 flex-col gap-6 xl:sticky xl:top-20">
+    <section class="panel">
+      <div class="panel-header"><span class="flex items-center gap-2">{{ icon('link', 'size-4 text-primary') }}Verbinden</span></div>
+      <div class="flex flex-col gap-4 p-5 text-sm">
+        {{ ui.copy(endpoint, 'Adresse', 'Streamable HTTP, Anmeldung per Bearer-Token') }}
+        {{ ui.copy('claude mcp add --transport http homelab-hub ' ~ endpoint ~ ' --header "Authorization: Bearer <TOKEN>"', 'Claude Code', 'im Terminal') }}
+        {{ ui.copy('{\n  "mcpServers": {\n    "homelab-hub": {\n      "command": "npx",\n      "args": ["-y", "mcp-remote", "' ~ endpoint ~ '", "--header", "Authorization:${HUB_TOKEN}"],\n      "env": { "HUB_TOKEN": "Bearer <TOKEN>" }\n    }\n  }\n}', 'Claude Desktop', 'claude_desktop_config.json — braucht Node.js') }}
+        <p class="hint">Die Adresse kommt aus „Adresse des Homelab Hub“ (Home Assistant bzw. Pushover), sonst aus der gerade aufgerufenen Seite. Von außerhalb des Heimnetzes nur über HTTPS bzw. VPN erreichbar machen.</p>
+        <div class="rounded-lg bg-base-200/60 p-3 text-xs leading-relaxed text-base-content/70">
+          {{ icon('shield-alert', 'size-4 inline text-warning') }}
+          Werkzeuge mit <span class="badge badge-error badge-soft badge-xs">Vorschau</span> führen erst mit <code>confirm=true</code> aus. Nie über MCP: Einstellungen und Verbindungen ändern, Benutzer und Tokens verwalten, Geheimnisse lesen. Jede Änderung steht im Protokoll (Kategorie <code>mcp</code>, Auslöser „mcp:Token“).
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="aufrufe">
+      <div class="panel-header"><span class="flex items-center gap-2">{{ icon('list-checks', 'size-4 text-primary') }}Letzte Aufrufe</span>
+        <a href="{{ u('/audit?category=mcp') }}" class="text-xs font-normal link link-hover">Protokoll</a></div>
+      <ul class="max-h-[32rem] divide-y divide-base-300 overflow-y-auto">
+        {% for c in calls %}
+        {% set v = {'ok': 'success', 'preview': 'info', 'error': 'error', 'blocked': 'warning'}[c.status] %}
+        <li class="px-5 py-2.5 text-sm" data-call="{{ c.tool }}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate font-mono text-xs">{{ c.tool }}</span>
+            {{ ui.dot_badge({'ok': 'ok', 'preview': 'Vorschau', 'error': 'Fehler', 'blocked': 'gesperrt'}[c.status], v) }}
+          </div>
+          <div class="flex justify-between gap-2 text-xs text-base-content/55">
+            <span class="truncate">{{ c.token_label or '—' }}{% if c.message %} · {{ c.message }}{% endif %}</span>
+            <span class="whitespace-nowrap">{{ c.created_at | dt }}</span>
+          </div>
+        </li>
+        {% else %}
+        <li class="px-5 py-6 text-center text-sm text-base-content/50">Noch keine Aufrufe.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('[data-scope-all]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('[data-scope-grid] select').forEach(function (s) { s.value = btn.dataset.scopeAll; });
+    });
+  });
+</script>
+{% endblock %}

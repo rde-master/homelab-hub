@@ -59,7 +59,7 @@ from app.web import (  # noqa: F401 - das gemeinsame Gerüst, hier weiter unter 
     u,
 )
 
-from app.routes import auth as auth_routes, homeassistant as homeassistant_routes, backup as backup_routes, ipam as ipam_routes, runs as runs_routes, pihole as pihole_routes, settings as settings_routes, adopt as adopt_routes, ansible as ansible_routes, widgets as widget_routes, whatsnew as whatsnew_routes, pushover as pushover_routes, devices as device_routes, snapshots as snapshot_routes, lxc as lxc_routes, notifications as notification_routes, file_backup as file_backup_routes, dockhand_backup as dockhand_backup_routes
+from app.routes import auth as auth_routes, homeassistant as homeassistant_routes, backup as backup_routes, ipam as ipam_routes, runs as runs_routes, pihole as pihole_routes, settings as settings_routes, adopt as adopt_routes, ansible as ansible_routes, widgets as widget_routes, whatsnew as whatsnew_routes, pushover as pushover_routes, devices as device_routes, snapshots as snapshot_routes, lxc as lxc_routes, mcp as mcp_routes, notifications as notification_routes, file_backup as file_backup_routes, dockhand_backup as dockhand_backup_routes
 from app.routes.ansible import _host_ansible_runs  # noqa: F401
 
 
@@ -3332,6 +3332,7 @@ app.include_router(pushover_routes.router)
 app.include_router(device_routes.router)
 app.include_router(snapshot_routes.router)
 app.include_router(lxc_routes.router)
+app.include_router(mcp_routes.router)
 app.include_router(notification_routes.router)
 # --- Datei-Backup, Dockhand-Backup, Historie der Sicherungsläufe: app/routes/file_backup.py, dockhand_backup.py ---
 app.include_router(file_backup_routes.router)
