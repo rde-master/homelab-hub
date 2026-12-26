@@ -320,8 +320,14 @@ Stand auf den Zielsystemen, Filter und „Jetzt abgleichen“ — heißt jetzt
 
 Die Bearbeiten-Maske eines Eintrags ist in Reiter gegliedert. **Allgemein**,
 **Proxy (NPM)**, **DNS (Pi-hole)** und bei Maschinen **Docker & Proxmox**
-bilden zusammen ein Formular mit einem Speichern-Knopf. Die übrigen Reiter
-fragen die jeweilige Integration erst beim Öffnen live ab:
+bilden zusammen ein Formular mit einem Speichern-Knopf. Daneben schreibt
+**Speichern & abgleichen** den Eintrag sofort in Pi-hole (DNS) und Nginx Proxy
+Manager — nur diesen einen, auch im Probelauf-Modus, ohne Abbruchschwelle;
+die Meldung nennt je Ziel, was angelegt, geändert oder entfernt wurde. Ein
+deaktivierter Eintrag verschwindet so gleich von den Zielen. Gibt es den
+Namen eines neuen Eintrags schon auf einem Ziel, geht es wie gewohnt erst
+zur Entscheidung. (Per MCP: `entry_create`/`entry_update` mit `sync: true`.)
+Die übrigen Reiter fragen die jeweilige Integration erst beim Öffnen live ab:
 
 - **Sync** — Stand je Ziel (zuständig, verknüpftes Objekt, letzte Aktion),
   Prüfung auf vorhandene Objekte mit Verknüpfen/Werte übernehmen, Abgleich starten

@@ -27,7 +27,7 @@ class _TargetPlan:
         self.unmanaged: list[RemoteObject] = []
 
 
-def _build_plan(target: dict, entries: list[dict]) -> _TargetPlan:
+def _build_plan(target: dict, entries: list[dict], only_entry_id: Optional[int] = None) -> _TargetPlan:
     progress.phase(f"Ziel „{target['label']}“: vorhandene Einträge lesen")
     adapter = build_adapter(target)
     plan = _TargetPlan(target, adapter)
@@ -46,6 +46,9 @@ def _build_plan(target: dict, entries: list[dict]) -> _TargetPlan:
         if e["enabled"] and not e.get("external") and adapter.applies_to(e)
         and not models.is_excluded(e["id"], target["id"])
     ]
+    if only_entry_id is not None:   # nur dieser Eintrag: alles andere bleibt, wie es ist
+        desired_entries = [e for e in desired_entries if e["id"] == only_entry_id]
+        existing_mappings = {k: m for k, m in existing_mappings.items() if k == only_entry_id}
     desired_ids = {e["id"] for e in desired_entries}
     claimed_remote_ids: set[str] = set()
 
@@ -64,14 +67,18 @@ def _build_plan(target: dict, entries: list[dict]) -> _TargetPlan:
             plan.to_delete.append((entry_id, mapping["remote_id"]))
             claimed_remote_ids.add(mapping["remote_id"])
 
-    plan.unmanaged = [o for o in remote_objects if o.remote_id not in claimed_remote_ids]
+    # Fremdes nur bei einem vollen Lauf melden — bei einem einzelnen Eintrag wäre sonst alles „fremd“.
+    plan.unmanaged = [] if only_entry_id is not None else [o for o in remote_objects if o.remote_id not in claimed_remote_ids]
     return plan
 
 
-def run(trigger: str, dry_run: Optional[bool] = None, only_target_id: Optional[int] = None) -> dict:
+def run(trigger: str, dry_run: Optional[bool] = None, only_target_id: Optional[int] = None,
+        only_entry_id: Optional[int] = None) -> dict:
     """Führt einen Abgleichlauf aus. `dry_run=None` verwendet die
     Einstellung, `only_target_id` beschränkt den Lauf auf ein Ziel (für
-    den Probelauf beim Anlegen eines neuen Ziels).
+    den Probelauf beim Anlegen eines neuen Ziels), `only_entry_id` auf
+    einen Eintrag („Speichern & abgleichen“ im Eintragsformular) — dann
+    gilt die Abbruchschwelle nicht, es geht ja nur um diesen einen.
     """
     with _run_lock:
         if models.any_run_active():
@@ -80,7 +87,8 @@ def run(trigger: str, dry_run: Optional[bool] = None, only_target_id: Optional[i
         run_dry_run = settings.get_bool("dry_run") if dry_run is None else dry_run
         run_id = models.create_run(trigger, run_dry_run)
 
-    audit.log("sync", "lauf_gestartet", auslöser=trigger, trockenlauf=run_dry_run, run_id=run_id)
+    audit.log("sync", "lauf_gestartet", auslöser=trigger, trockenlauf=run_dry_run, run_id=run_id,
+              **({"eintrag": only_entry_id} if only_entry_id is not None else {}))
 
     entries = models.list_entries()
     targets = models.list_targets(enabled_only=True)
@@ -90,11 +98,11 @@ def run(trigger: str, dry_run: Optional[bool] = None, only_target_id: Optional[i
     total_mappings_before = models.count_mappings()
     if not targets:
         progress.note("Kein aktives Ziel — nichts abzugleichen", state="error")
-    plans = [_build_plan(t, entries) for t in targets]
+    plans = [_build_plan(t, entries, only_entry_id) for t in targets]
 
     total_planned_deletions = sum(len(p.to_delete) for p in plans)
     threshold = settings.get_float("abort_threshold")
-    if total_mappings_before > 0 and (total_planned_deletions / total_mappings_before) > threshold:
+    if only_entry_id is None and total_mappings_before > 0 and (total_planned_deletions / total_mappings_before) > threshold:
         reason = (
             f"{total_planned_deletions} von {total_mappings_before} Mappings würden "
             f"gelöscht (Schwelle {threshold:.0%})"

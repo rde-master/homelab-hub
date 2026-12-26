@@ -548,6 +548,31 @@ def sync_now(request: Request) -> RedirectResponse:
     return redirect(f"/list?msg={result.get('status')}")
 
 
+_ACTION_WORDS = {"create": "angelegt", "update": "geändert", "delete": "entfernt"}
+
+
+def sync_entry_now(entry_id: int, actor: str) -> tuple[Optional[str], Optional[str]]:
+    """„Speichern & abgleichen“: nur diesen Eintrag sofort in die Ziele schreiben (Pi-hole-DNS,
+    NPM-Proxy-Host) — auch im Probelauf-Modus, der Klick ist die ausdrückliche Anweisung.
+    Zurück: (Meldung, Fehler) für die Maske."""
+    result = reconcile.run(trigger=f"eintrag:{actor}", dry_run=False, only_entry_id=entry_id)
+    if result.get("status") == "skipped":
+        return None, "Gespeichert — aber gerade läuft ein anderer Abgleich; die Ziele folgen mit dem nächsten Lauf."
+    targets = {t["id"]: t["label"] for t in models.list_targets()}
+    done, problems = [], []
+    for a in models.list_actions(result["run_id"]):
+        label = targets.get(a["target_id"], "Ziel")
+        if a["status"] == "ok" and a["action"] in _ACTION_WORDS:
+            done.append(f"{label}: {_ACTION_WORDS[a['action']]}")
+        elif a["status"] in ("error", "warning"):
+            problems.append(f"{label}: {a['detail']}")
+    msg = "Gespeichert und abgeglichen — " + ("; ".join(done) if done else "die Ziele waren schon aktuell") + "."
+    if problems:
+        return (msg if done else None), ("Abgleich mit Problemen — " + "; ".join(problems)
+                                         + f" (Lauf #{result['run_id']})")
+    return msg, None
+
+
 # --- Einträge ----------------------------------------------------------------
 
 def _kuma_link_from(source) -> dict:
@@ -957,7 +982,11 @@ async def entry_new_submit(request: Request) -> HTMLResponse:
     if not external and existence.check_entry(models.get_entry(entry_id))["findings"]:
         # Gibt es den Namen schon auf einem Ziel, sofort zur Entscheidung —
         # sonst legt der nächste Lauf ein Duplikat an oder scheitert daran.
+        # Auch mit „Speichern & abgleichen“: erst entscheiden, dann schreiben.
         return redirect(f"/entries/{entry_id}/check?new=1")
+    if form.get("sync") == "1" and not external:
+        msg, error = sync_entry_now(entry_id, user["username"])
+        return _entry_back(entry_id, "", msg=msg, error=error)
     return redirect(f"/entries/{entry_id}?msg=angelegt")
 
 
@@ -1085,6 +1114,9 @@ async def entry_edit_submit(request: Request, entry_id: int) -> HTMLResponse:
     audit.log("entries", "eintrag_geaendert", actor=user["username"], name=name,
               alt={"enabled": old["enabled"], "target_address": old["target_address"]},
               neu={"enabled": fields["enabled"], "target_address": fields["target_address"]})
+    if form.get("sync") == "1" and not external:
+        msg, error = sync_entry_now(entry_id, user["username"])
+        return _entry_back(entry_id, _entry_tab_from(form), msg=msg, error=error)
     return _entry_back(entry_id, _entry_tab_from(form), msg="gespeichert")
 
 

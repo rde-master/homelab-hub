@@ -7,6 +7,7 @@
  *
  *   <form method="post" action="…" data-progress="Updates aktualisieren">   Formular
  *   <a href="…" data-progress="Dockhand neu einlesen">                      Seite neu laden
+ *   <button type="submit" name="x" value="1" data-progress="Titel">           nur dieser Knopf
  *   hubProgress.fetch("Reiter laden", url, optionen)                        eigenes fetch()
  *
  * Ohne JavaScript bleiben Formular und Link, was sie sind.
@@ -257,7 +258,9 @@
   // --- Formulare: absenden, Schritte zeigen, dann zum Ziel der Weiterleitung -------------
   document.addEventListener("submit", function (event) {
     var form = event.target;
-    if (!form.matches || !form.matches("form[data-progress]") || event.defaultPrevented) return;
+    // data-progress am Formular — oder nur an dem Knopf, mit dem abgeschickt wurde (z.B. „Speichern & abgleichen“)
+    var viaButton = event.submitter && event.submitter.hasAttribute && event.submitter.hasAttribute("data-progress");
+    if (!form.matches || !(form.matches("form[data-progress]") || viaButton) || event.defaultPrevented) return;
     if ((form.method || "get").toLowerCase() !== "post" || !window.fetch || !window.URLSearchParams) return;
     event.preventDefault();
     var button = event.submitter || form.querySelector('button[type="submit"], button:not([type])');
@@ -265,8 +268,10 @@
     if (event.submitter && event.submitter.name) data.append(event.submitter.name, event.submitter.value);
     var multipart = (form.enctype || "").indexOf("multipart") === 0;
     busy(button, true);
-    run(form.dataset.progress || (button ? button.textContent.trim() : "Aktualisieren"), function (headers) {
-      return fetch(form.action, { method: "POST", body: multipart ? data : new URLSearchParams(data), headers: headers,
+    var title = (viaButton && event.submitter.dataset.progress) || form.dataset.progress;
+    var action = (viaButton && event.submitter.formAction) || form.action;
+    run(title || (button ? button.textContent.trim() : "Aktualisieren"), function (headers) {
+      return fetch(action, { method: "POST", body: multipart ? data : new URLSearchParams(data), headers: headers,
                                   credentials: "same-origin" });
     }).then(function (response) {
       var target = response.headers.get("X-Progress-Location");

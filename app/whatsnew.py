@@ -21,6 +21,12 @@ POPUP_RELEASES = 3
 
 # Punkt: (Symbol, Titel, Text, Pfad im Hub oder None)
 RELEASES: list[dict] = [
+    {"version": "0.57.0", "date": "2026-12-26", "title": "Speichern und abgleichen", "items": [
+        ("refresh-cw", "Sofort in Pi-hole und Proxy",
+         "Neben „Speichern“ steht bei Diensten und Maschinen „Speichern & abgleichen“: Der Eintrag landet gleich "
+         "in Pi-hole und Nginx Proxy Manager, ohne auf den nächsten Abgleich zu warten — nur dieser eine, mit "
+         "Fortschritt und einer Meldung je Ziel.", "/list"),
+    ]},
     {"version": "0.56.0", "date": "2026-12-26", "title": "MCP-Dienst", "items": [
         ("bot", "Claude und Co. steuern den Hub",
          "Integrationen → MCP-Dienst: Der Hub ist jetzt ein MCP-Server. Claude Desktop, Claude Code und andere "

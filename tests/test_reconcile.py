@@ -271,3 +271,23 @@ def test_entry_turned_external_is_removed_from_targets(fake_registry):
 
     assert result["counters"]["deleted"] == 1
     assert fake_registry["stores"][target["id"]] == {}
+
+
+def test_only_entry_touches_just_that_entry(fake_registry):
+    npm, pihole = make_target("npm", label="npm"), make_target("pihole", label="pi")
+    mine = make_entry(name="mine.int.example.invalid", explicit_dns=1)
+    other = make_entry(name="other.int.example.invalid", explicit_dns=1)
+    fake_registry["stores"].setdefault(npm["id"], {})["999"] = RemoteObject("999", "fremd", {"addr": "1.2.3.4"})
+
+    result = reconcile.run("eintrag", dry_run=False, only_entry_id=mine["id"])
+    assert result["counters"]["created"] == 2 and result["counters"]["unmanaged"] == 0
+    assert models.get_mapping(mine["id"], npm["id"]) and models.get_mapping(mine["id"], pihole["id"])
+    assert models.get_mapping(other["id"], npm["id"]) is None          # der andere bleibt, wie er ist
+    assert "999" in fake_registry["stores"][npm["id"]]
+
+    # Abschalten entfernt ihn sofort — die Abbruchschwelle gilt für einen einzelnen Eintrag nicht
+    settings.set("abort_threshold", "0.1")
+    models.update_entry(mine["id"], enabled=0)
+    result = reconcile.run("eintrag", dry_run=False, only_entry_id=mine["id"])
+    assert result["status"] == "success" and result["counters"]["deleted"] == 2
+    assert models.get_mapping(mine["id"], npm["id"]) is None

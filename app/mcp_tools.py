@@ -310,8 +310,9 @@ def _validate_entry_fields(kind: str, name: str, address: str, port: Optional[in
               "note": {"type": "string"}, "enabled": {"type": "boolean", "description": "Vorgabe true"},
               "explicit_dns": {"type": "boolean", "description": "Dienst bekommt einen eigenen DNS-Eintrag"},
               "websockets": {"type": "boolean"}, "force_ssl": {"type": "boolean"},
-              "certificate_domain": {"type": "string", "description": "Zertifikat (Domain) im NPM"}},
-      required=["type", "name", "address"])
+              "certificate_domain": {"type": "string", "description": "Zertifikat (Domain) im NPM"},
+              "sync": {"type": "boolean", "description": "gleich danach nur diesen Eintrag in Pi-hole und NPM schreiben"}},
+      required=["type", "name", "address"], dangerous=lambda a: bool(a.get("sync")))
 def entry_create(ctx: Ctx, args: dict) -> dict:
     main = _main()
     kind = "host" if args["type"] == "machine" else "service"
@@ -322,6 +323,9 @@ def entry_create(ctx: Ctx, args: dict) -> dict:
         port = settings.get_int("default_port")
     scheme = (args.get("scheme") or settings.get("default_scheme")) if kind == "service" else None
     _validate_entry_fields(kind, name, address, port, scheme)
+    if not ctx.confirmed:
+        return ctx.preview(f"{name} anlegen und sofort in Pi-hole und NPM schreiben",
+                           entry={"type": args["type"], "name": name, "address": address, "port": port, "scheme": scheme})
     options = None
     if kind == "service":
         options = {"websockets": bool(args.get("websockets")), "block_exploits": True, "http2": True, "hsts": False,
@@ -341,7 +345,13 @@ def entry_create(ctx: Ctx, args: dict) -> dict:
                   eintrag=name)
     entry = models.get_entry(entry_id)
     findings = existence.check_entry(entry)["findings"]
-    return _drop_none({"message": f"{name} angelegt — DNS und Proxy folgen mit dem nächsten Abgleich (sync_run).",
+    message, sync_error = f"{name} angelegt — DNS und Proxy folgen mit dem nächsten Abgleich (sync_run).", None
+    if args.get("sync") and findings:
+        sync_error = "Nicht abgeglichen: den Namen gibt es schon auf einem Ziel — erst im Hub entscheiden (entry_check)."
+    elif args.get("sync"):
+        message, sync_error = main.sync_entry_now(entry_id, ctx.actor)
+        message = message or f"{name} angelegt."
+    return _drop_none({"message": message, "sync_error": sync_error,
                        "entry": brief(entry), "redeemed_planned_ip": [p["label"] for p in redeemed],
                        "warning": "Den Namen gibt es schon auf einem Ziel: " + "; ".join(
                            str(f.get("text") or f) for f in findings) if findings else None})
@@ -353,8 +363,9 @@ def entry_create(ctx: Ctx, args: dict) -> dict:
       params={"entry": ENTRY_REF, "name": {"type": "string", "description": "neuer kurzer Name"},
               "address": {"type": "string"}, "port": {"type": "integer"},
               "scheme": {"type": "string", "enum": ["http", "https"]}, "note": {"type": "string"},
-              "enabled": {"type": "boolean"}, "explicit_dns": {"type": "boolean"}},
-      required=["entry"], dangerous=lambda a: a.get("enabled") is False or "name" in a or "address" in a)
+              "enabled": {"type": "boolean"}, "explicit_dns": {"type": "boolean"}, "sync": {"type": "boolean", "description": "gleich danach nur diesen Eintrag in Pi-hole und NPM schreiben"}},
+      required=["entry"],
+      dangerous=lambda a: a.get("enabled") is False or "name" in a or "address" in a or bool(a.get("sync")))
 def entry_update(ctx: Ctx, args: dict) -> dict:
     entry = find_entry(args["entry"])
     if entry.get("external"):
@@ -375,16 +386,20 @@ def entry_update(ctx: Ctx, args: dict) -> dict:
         fields["enabled"] = 1 if args["enabled"] else 0
     if "explicit_dns" in args:
         fields["explicit_dns"] = 1 if args["explicit_dns"] else 0
-    if not fields:
+    if not fields and not args.get("sync"):
         raise ToolError("Nichts zu ändern — mindestens ein Feld angeben.")
     merged = {**entry, **fields}
     _validate_entry_fields(entry["type"], merged["name"], merged.get("target_address") or "", merged.get("target_port"),
                            merged.get("scheme"), entry_id=entry["id"])
     changes = {k: {"old": entry.get(k), "new": v} for k, v in fields.items() if entry.get(k) != v}
-    if not changes:
+    if not changes and not args.get("sync"):
         return {"message": "Keine Änderung — die Werte stehen schon so.", "entry": brief(entry)}
     if not ctx.confirmed:
-        return ctx.preview(f"{entry['name']} ändern", changes=changes)
+        return ctx.preview(f"{entry['name']} ändern" + (" und sofort in Pi-hole und NPM schreiben" if args.get("sync") else ""),
+                           changes=changes or None)
+    if not changes:   # nur abgleichen
+        message, error = main.sync_entry_now(entry["id"], ctx.actor)
+        return _drop_none({"message": message, "sync_error": error, "entry": brief(entry)})
     models.update_entry(entry["id"], **fields)
     update_status.sync_links()
     audit.log("entries", "eintrag_geaendert", actor=ctx.actor, name=merged["name"],
@@ -393,8 +408,12 @@ def entry_update(ctx: Ctx, args: dict) -> dict:
         for plan in ipam.redeem(fields["target_address"]):
             audit.log("ipam", "vormerkung_eingeloest", actor=ctx.actor, label=plan["label"], address=plan["address"],
                       eintrag=merged["name"])
-    return {"message": f"{merged['name']} geändert — DNS und Proxy folgen mit dem nächsten Abgleich.",
-            "changes": changes, "entry": brief(models.get_entry(entry["id"]))}
+    message, sync_error = f"{merged['name']} geändert — DNS und Proxy folgen mit dem nächsten Abgleich.", None
+    if args.get("sync"):
+        message, sync_error = main.sync_entry_now(entry["id"], ctx.actor)
+        message = message or f"{merged['name']} geändert."
+    return _drop_none({"message": message, "sync_error": sync_error, "changes": changes,
+                       "entry": brief(models.get_entry(entry["id"]))})
 
 
 @tool("entry_delete", "entries", "write", "Eintrag löschen",

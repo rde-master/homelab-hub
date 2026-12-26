@@ -418,6 +418,12 @@
 
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{ icon('check') }}Speichern</button>
+      {% if not ext %}
+      <button type="submit" name="sync" value="1" class="btn btn-primary btn-outline" data-save-sync
+              data-progress="Speichern und abgleichen"
+              title="Speichern und diesen Eintrag sofort in Pi-hole (DNS) und Nginx Proxy Manager schreiben — nur ihn, auch im Probelauf-Modus">
+        {{ icon('refresh-cw') }}Speichern &amp; abgleichen</button>
+      {% endif %}
       <a href="{{ u('/external' if ext else '/') }}" class="btn btn-ghost">Abbrechen</a>
       {% if entry %}
       <button type="submit" formaction="{{ u('/entries/' ~ entry.id ~ '/delete') }}"
