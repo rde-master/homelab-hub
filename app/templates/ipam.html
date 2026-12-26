@@ -104,6 +104,7 @@
               <div class="flex flex-wrap justify-end gap-1">
                 {% if p.state in ('open', 'overdue') and not p.address_end %}
                 <a href="{{ ip.new_entry_url(p, planned_types) }}" class="btn btn-secondary btn-soft btn-xs">{{ icon('plus', 'size-3.5') }}Eintrag anlegen</a>
+                {% if (p.planned_type or 'host') == 'host' %}<a href="{{ ip.lxc_url(p) }}" class="btn btn-secondary btn-soft btn-xs" title="Neuen LXC-Container auf Proxmox mit dieser Adresse anlegen">{{ icon('box', 'size-3.5') }}als Container</a>{% endif %}
                 {% endif %}
                 <form method="post" action="{{ u('/ipam/reservations/' ~ p.id ~ '/delete') }}" onsubmit="return confirm('Vormerkung „{{ p.label }}“ aufheben?')">
                   <input type="hidden" name="next" value="/ipam">

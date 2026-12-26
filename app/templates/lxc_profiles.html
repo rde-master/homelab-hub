@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Container-Profile — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Container-Profile', 'Vorlagen für CPU, RAM, Swap und Festplatte neuer LXC-Container — im Assistenten mit einem Klick übernommen und danach frei änderbar.') %}
+  <a href="{{ u('/lxc/new') }}" class="btn btn-primary btn-sm">{{ icon('box') }}Container anlegen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+  <div class="panel">
+    <div class="panel-header">Profile <span class="badge badge-ghost badge-sm ml-1">{{ profiles | length }}</span></div>
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead><tr><th>Name</th><th>Kerne</th><th>RAM</th><th>Swap</th><th>Disk</th><th></th></tr></thead>
+        <tbody>
+        {% for p in profiles %}
+          <tr data-profile-row="{{ p.name }}">
+            <td><div class="font-medium">{{ p.name }}</div>{% if p.note %}<div class="text-xs text-base-content/55">{{ p.note }}</div>{% endif %}</td>
+            <td class="whitespace-nowrap tabular-nums">{{ p.cores }}</td>
+            <td class="whitespace-nowrap tabular-nums">{{ p.memory }} MB</td>
+            <td class="whitespace-nowrap tabular-nums">{{ p.swap }} MB</td>
+            <td class="whitespace-nowrap tabular-nums">{{ p.disk }} GB</td>
+            <td class="text-end">
+              <div class="flex justify-end gap-1 whitespace-nowrap">
+                <a href="{{ u('/lxc/profiles?edit=' ~ p.id) }}" class="btn btn-ghost btn-xs">{{ icon('pencil', 'size-3.5') }}bearbeiten</a>
+                <form method="post" action="{{ u('/lxc/profiles/' ~ p.id ~ '/delete') }}" onsubmit="return confirm('Profil „{{ p.name }}“ löschen?')">
+                  <button type="submit" class="btn btn-ghost btn-xs text-error">{{ icon('x', 'size-3.5') }}löschen</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="empty-row">Noch kein Profil.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% set e = editing or {} %}
+  <form method="post" action="{{ u('/lxc/profiles') }}" class="panel flex flex-col gap-3 p-5">
+    <div class="font-semibold">{{ 'Profil „' ~ e.name ~ '“ bearbeiten' if editing else 'Neues Profil' }}</div>
+    {% if editing %}<input type="hidden" name="profile_id" value="{{ e.id }}">{% endif %}
+    <label class="field mb-0"><span class="field-label">Name</span>
+      <input type="text" class="input w-full" name="name" required maxlength="60" value="{{ e.name or '' }}" placeholder="z.B. Docker-Host"></label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="field mb-0"><span class="field-label">Kerne</span>
+        <input type="number" class="input w-full" name="cores" min="{{ limits.cores[0] }}" max="{{ limits.cores[1] }}" required value="{{ e.cores or 2 }}"></label>
+      <label class="field mb-0"><span class="field-label">RAM (MB)</span>
+        <input type="number" class="input w-full" name="memory" min="{{ limits.memory[0] }}" max="{{ limits.memory[1] }}" step="64" required value="{{ e.memory or 2048 }}"></label>
+      <label class="field mb-0"><span class="field-label">Swap (MB)</span>
+        <input type="number" class="input w-full" name="swap" min="0" max="{{ limits.swap[1] }}" step="64" required value="{{ e.swap if e.swap is not none else 512 }}"></label>
+      <label class="field mb-0"><span class="field-label">Disk (GB)</span>
+        <input type="number" class="input w-full" name="disk" min="1" max="{{ limits.disk[1] }}" required value="{{ e.disk or 16 }}"></label>
+    </div>
+    <label class="field mb-0"><span class="field-label">Notiz (optional)</span>
+      <input type="text" class="input w-full" name="note" maxlength="200" value="{{ e.note or '' }}" placeholder="wofür gedacht"></label>
+    <div class="flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm">{{ icon('check') }}{{ 'Speichern' if editing else 'Anlegen' }}</button>
+      {% if editing %}<a href="{{ u('/lxc/profiles') }}" class="btn btn-ghost btn-sm">Abbrechen</a>{% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -4,11 +4,13 @@ Authentifizierung über API-Token (`Authorization: PVEAPIToken=user@realm!tokeni
 bewusst statt Ticket+CSRF — das Token braucht keine Erneuerung und keinen
 CSRF-Schutz. `username` speichert `user@realm!tokenid`, `secret` das Token selbst.
 
-Gelesen wird überall; **geschrieben** nur an zwei Stellen: Gäste starten,
+Gelesen wird überall; **geschrieben** nur an drei Stellen: Gäste starten,
 herunterfahren, neu starten, stoppen und Snapshots anlegen auf Klick
-(`guest_action`, `create_snapshot`, siehe app/proxmox_actions.py), und die
+(`guest_action`, `create_snapshot`, siehe app/proxmox_actions.py), die
 Snapshot-Zeitpläne, die Snapshots anlegen und ihre eigenen alten wieder
-löschen (`create_snapshot`, `delete_snapshot`, siehe app/snapshots.py).
+löschen (`create_snapshot`, `delete_snapshot`, siehe app/snapshots.py), und
+der Container-Assistent, der einen neuen LXC-Container anlegt (`create_lxc`,
+siehe app/provision.py).
 
 Bei VMs liefert nur der laufende QEMU-Guest-Agent eine IP. Ist er nicht
 verfügbar, bleibt `ip` leer statt eines Fehlers — das ist der erwartete
@@ -122,6 +124,38 @@ class ProxmoxAdapter(SourceAdapter):
         if resp.status_code >= 400:
             raise SourceError(f"Proxmox {self.label}: Snapshot {name} nicht gelöscht ({resp.status_code})")
         return resp.json().get("data")
+
+    # --- Neuer LXC-Container (app/provision.py) ---------------------------------------------
+
+    def storages(self, node: str) -> list[dict]:
+        """Aktive Storages des Knotens mit Inhaltsarten (`content` als Liste) und freiem Platz."""
+        rows = self._get(f"/api2/json/nodes/{node}/storage?enabled=1") or []
+        return [{**r, "content": [c for c in str(r.get("content") or "").split(",") if c]}
+                for r in rows if r.get("active", 1)]
+
+    def templates(self, node: str, storage: str) -> list[dict]:
+        """Vorhandene LXC-Templates (vztmpl) eines Storages."""
+        return self._get(f"/api2/json/nodes/{node}/storage/{storage}/content?content=vztmpl") or []
+
+    def bridges(self, node: str) -> list[str]:
+        rows = self._get(f"/api2/json/nodes/{node}/network?type=any_bridge") or []
+        return sorted(str(r.get("iface")) for r in rows if r.get("iface"))
+
+    def next_vmid(self) -> int:
+        return int(self._get("/api2/json/cluster/nextid"))
+
+    def permissions(self, path: str) -> Optional[dict]:
+        """Rechte des Tokens auf einem Pfad (z.B. /vms) — `None`, wenn Proxmox sie nicht verrät."""
+        try:
+            data = self._get(f"/api2/json/access/permissions?path={path}")
+        except SourceError:
+            return None
+        found = data.get(path) if isinstance(data, dict) else None
+        return found if isinstance(found, dict) else None
+
+    def create_lxc(self, node: str, params: dict) -> Optional[str]:
+        """Neuen LXC-Container anlegen. Zurück: Kennung der Aufgabe (UPID)."""
+        return self._post(f"/api2/json/nodes/{node}/lxc", params)
 
     def task_status(self, node: str, upid: str) -> dict:
         """Stand einer Aufgabe: {"status": running|stopped, "exitstatus": "OK" | Fehlertext}."""

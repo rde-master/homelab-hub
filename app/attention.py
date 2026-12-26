@@ -241,8 +241,21 @@ def collect(data: dict) -> list[dict]:
                                             target_id="outdated")))
     except Exception:  # noqa: BLE001
         pass
+    try:  # gescheiterte Container-Anlage (app/provision.py): meldet sich selbst, ihre Ansible-Läufe unten nicht
+        from app import provision
+        for job in models.list_provision_jobs(limit=10):
+            if job["status"] != "failed" or (job["finished_at"] or job["created_at"] or "") < since:
+                continue
+            failed = [s for s in provision.steps_of(job) if s["status"] == "failed"]
+            reason = f"{failed[0]['label']}: {failed[0]['message']}" if failed else "Anlage abgebrochen"
+            items.append(_item("runs", "error", job["label"], reason, f"/lxc/jobs/{job['id']}", "Container-Assistent",
+                               href_label="Protokoll ansehen",
+                               facts=[("Knoten", job["node"]), ("VM-ID", job["vmid"]),
+                                      ("Beendet", (job.get("finished_at") or "")[:16].replace("T", " "))]))
+    except Exception:  # noqa: BLE001
+        pass
     for run in models.list_ansible_runs(limit=30):
-        if run["trigger"] == "pihole-update":
+        if run["trigger"] in ("pihole-update", "container-assistent"):
             continue
         if run["status"] == "failed" and (run["finished_at"] or run["created_at"] or "") >= since:
             items.append(_item("runs", "error", run["playbook"], "Ansible-Lauf fehlgeschlagen", f"/ansible/runs/{run['id']}", "Ansible",

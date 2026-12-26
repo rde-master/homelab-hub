@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Container anlegen — Homelab Hub{% endblock %}
+{% block content %}
+{% call ui.header('Container anlegen', 'Neuer LXC-Container auf Proxmox — mit Adresse aus der IP-Verwaltung, Eintrag im Hub, SSH, Docker, Dockhand und Monitor in einem Durchgang.') %}
+  <a href="{{ u('/lxc/profiles') }}" class="btn btn-ghost btn-sm">{{ icon('sliders-horizontal') }}Profile</a>
+  <a href="{{ u('/ipam#vorgemerkt') }}" class="btn btn-ghost btn-sm">{{ icon('bookmark') }}Vormerkungen</a>
+{% endcall %}
+{{ ui.flash(msg, error) }}
+
+{% set any_nodes = targets | selectattr('nodes') | list %}
+{% set fresh = values._fresh %}
+{% if not targets %}
+{% call ui.alert('info', 'Keine Proxmox-Quelle') %}
+  Der Assistent legt Container über die Proxmox-API an. Zuerst unter
+  <a class="link" href="{{ u('/sources/proxmox') }}">Integrationen → Proxmox</a> eine Quelle mit API-Token einrichten.
+{% endcall %}
+{% else %}
+{% for t in targets if t.error %}{% call ui.alert('warning', 'Proxmox „' ~ t.source.label ~ '“ nicht erreichbar') %}{{ t.error }}{% endcall %}{% endfor %}
+
+<form method="post" action="{{ u('/lxc/new') }}" id="lxc-form" class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
+      data-options-url="{{ u('/lxc/new/options') }}" data-template="{{ values.template or '' }}" data-storage="{{ values.storage or '' }}"
+      data-bridge="{{ values.bridge or 'vmbr0' }}">
+  <input type="hidden" name="source_id" value="{{ values.source_id or '' }}">
+  <input type="hidden" name="node" value="{{ values.node or '' }}">
+  <input type="hidden" name="planned_id" value="{{ values.planned_id or '' }}">
+  <div class="flex flex-col gap-6">
+
+    {# --- 1. Ziel --- #}
+    <section class="panel">
+      <div class="panel-header"><span class="flex items-center gap-3"><span class="lxc-step">1</span>Wo soll er laufen?</span></div>
+      <div class="grid gap-4 p-5 md:grid-cols-2">
+        <label class="field mb-0"><span class="field-label">Proxmox-Knoten</span>
+          <select class="select w-full" id="lxc-target" required>
+            <option value="">— wählen —</option>
+            {% for t in targets %}{% for n in t.nodes %}
+            <option value="{{ t.source.id }}|{{ n }}" {{ 'selected' if (values.source_id ~ '|' ~ values.node) == (t.source.id ~ '|' ~ n) or (not values.node and any_nodes | length == 1 and t.nodes | length == 1) }}>{{ n }} · {{ t.source.label }}</option>
+            {% endfor %}{% endfor %}
+          </select></label>
+        <label class="field mb-0"><span class="field-label">VM-ID</span>
+          <input type="number" class="input w-full font-mono" name="vmid" id="lxc-vmid" min="100" value="{{ values.vmid or '' }}" placeholder="nächste freie">
+          <span class="hint">leer lassen = nächste freie (<span data-vmid>…</span>)</span></label>
+      </div>
+      <div class="hidden px-5 pb-5" data-missing>
+        {% call ui.alert('warning', 'Dem API-Token fehlen Rechte zum Anlegen') %}
+          <p>Es fehlt: <span class="font-mono" data-missing-list></span>. Auf dem Proxmox-Host als root ausführen:</p>
+          <div class="mt-2 flex flex-col gap-2" data-commands></div>
+        {% endcall %}
+      </div>
+      <p class="hidden px-5 pb-5 text-sm text-error" data-options-error></p>
+    </section>
+
+    {# --- 2. System --- #}
+    <section class="panel">
+      <div class="panel-header"><span class="flex items-center gap-3"><span class="lxc-step">2</span>System</span></div>
+      <div class="grid gap-4 p-5 md:grid-cols-2">
+        <label class="field mb-0"><span class="field-label">Hostname</span>
+          <input type="text" class="input w-full font-mono" name="hostname" id="lxc-hostname" required maxlength="63"
+                 pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" value="{{ values.hostname or '' }}" placeholder="z.B. nas02">
+          <span class="hint">Eintrag im Hub: <span class="font-mono" data-fullname data-prefix="{{ host_prefix or '' }}" data-zone="{{ zone or '' }}">—</span></span></label>
+        <label class="field mb-0"><span class="field-label">Template</span>
+          <select class="select w-full" name="template" id="lxc-template" required><option value="">erst Knoten wählen</option></select>
+          <span class="hint">vorhandene Templates des Knotens — weitere in Proxmox unter Storage → CT-Templates laden</span></label>
+      </div>
+    </section>
+
+    {# --- 3. Ressourcen --- #}
+    <section class="panel">
+      <div class="panel-header flex flex-wrap items-center justify-between gap-2">
+        <span class="flex items-center gap-3"><span class="lxc-step">3</span>Ressourcen</span>
+        <a href="{{ u('/lxc/profiles') }}" class="link link-hover text-xs font-normal">Profile verwalten</a>
+      </div>
+      <div class="p-5">
+        <div class="mb-4 flex flex-wrap gap-2" data-profiles>
+          {% for p in profiles %}
+          <button type="button" class="btn btn-sm" data-profile data-cores="{{ p.cores }}" data-memory="{{ p.memory }}"
+                  data-swap="{{ p.swap }}" data-disk="{{ p.disk }}" title="{{ p.note or '' }}">
+            <span class="font-semibold">{{ p.name }}</span>
+            <span class="text-xs font-normal text-base-content/60">{{ p.cores }} · {{ (p.memory / 1024) | round(1) | replace('.0', '') if p.memory >= 1024 else p.memory }}{{ ' GB' if p.memory >= 1024 else ' MB' }} · {{ p.disk }} GB</span>
+          </button>
+          {% else %}
+          <span class="hint">Noch kein Profil — <a class="link" href="{{ u('/lxc/profiles') }}">eines anlegen</a> oder die Werte direkt eintragen.</span>
+          {% endfor %}
+        </div>
+        {% set first = profiles[0] if profiles else {} %}
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.8fr)]">
+          <label class="field mb-0"><span class="field-label">{{ icon('cpu', 'size-3.5 inline') }} Kerne</span>
+            <input type="number" class="input w-full" name="cores" min="{{ limits.cores[0] }}" max="{{ limits.cores[1] }}" required value="{{ values.cores or first.cores or 1 }}"></label>
+          <label class="field mb-0"><span class="field-label">{{ icon('memory-stick', 'size-3.5 inline') }} RAM (MB)</span>
+            <input type="number" class="input w-full" name="memory" min="{{ limits.memory[0] }}" max="{{ limits.memory[1] }}" step="64" required value="{{ values.memory or first.memory or 512 }}"></label>
+          <label class="field mb-0"><span class="field-label">Swap (MB)</span>
+            <input type="number" class="input w-full" name="swap" min="0" max="{{ limits.swap[1] }}" step="64" required value="{{ values.swap if values.swap is defined and values.swap not in (none, '') else (first.swap if first.swap is defined else 512) }}"></label>
+          <label class="field mb-0"><span class="field-label">{{ icon('hard-drive', 'size-3.5 inline') }} Disk (GB)</span>
+            <input type="number" class="input w-full" name="disk" min="1" max="{{ limits.disk[1] }}" required value="{{ values.disk or first.disk or 8 }}"></label>
+          <label class="field mb-0"><span class="field-label">Storage</span>
+            <select class="select w-full" name="storage" id="lxc-storage" required><option value="">—</option></select></label>
+        </div>
+      </div>
+    </section>
+
+    {# --- 4. Netzwerk --- #}
+    <section class="panel">
+      <div class="panel-header"><span class="flex items-center gap-3"><span class="lxc-step">4</span>Netzwerk</span></div>
+      <div class="flex flex-col gap-5 p-5">
+        {% if choices.planned %}
+        <div>
+          <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-secondary">{{ icon('bookmark', 'size-4') }}Vorgemerkte Adressen</div>
+          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {% for p in choices.planned %}
+            <label class="lxc-ip flex cursor-pointer items-start gap-3 rounded-lg border border-secondary/30 bg-secondary/5 p-3 hover:border-secondary">
+              <input type="radio" class="radio radio-secondary radio-sm mt-0.5" name="ip" value="{{ p.ip }}" data-planned="{{ p.planned_id }}"
+                     data-prefix="{{ p.prefix or '' }}" data-gateway="{{ p.gateway or '' }}" data-vlan="{{ p.vlan or '' }}" data-label="{{ p.label }}"
+                     {{ 'checked' if values.ip == p.ip }}>
+              <span class="min-w-0">
+                <span class="block font-mono text-sm">{{ p.ip }}</span>
+                <span class="block truncate text-sm font-medium">{{ p.label }}</span>
+                <span class="block truncate text-xs text-base-content/55">{{ p.category or 'ohne Kategorie' }}{% if p.note %} · {{ p.note }}{% endif %}</span>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        {% for c in choices.free %}
+        <div>
+          <div class="mb-2 text-sm font-semibold">{{ c.category }} <span class="font-normal text-base-content/55">· /{{ c.prefix }}{% if c.vlan %} · VLAN {{ c.vlan }}{% endif %} · {{ c.free }} frei</span></div>
+          <div class="flex flex-wrap gap-2">
+            {% for a in c.addresses %}
+            <label class="lxc-ip flex cursor-pointer items-center gap-2 rounded-lg border border-base-300 px-3 py-1.5 font-mono text-sm hover:border-primary">
+              <input type="radio" class="radio radio-primary radio-xs" name="ip" value="{{ a }}" data-prefix="{{ c.prefix }}"
+                     data-gateway="{{ c.gateway or '' }}" data-vlan="{{ c.vlan or '' }}" {{ 'checked' if values.ip == a }}>{{ a }}
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="radio" class="radio radio-sm" name="ip" value="" data-manual {{ 'checked' if values.ip and values.ip != 'dhcp' and values.ip_manual }}>andere Adresse
+            <input type="text" class="input input-sm w-44 font-mono" name="ip_manual" id="lxc-ip-manual" value="{{ values.ip_manual or '' }}" placeholder="192.168.1.60"></label>
+          <label class="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="radio" class="radio radio-sm" name="ip" value="dhcp" {{ 'checked' if values.ip == 'dhcp' }}>DHCP
+            <span class="text-xs text-base-content/50">(ohne Eintrag und Einrichtung)</span></label>
+        </div>
+        <div class="grid gap-4 border-t border-base-300 pt-4 sm:grid-cols-4">
+          <label class="field mb-0"><span class="field-label">Präfix</span>
+            <input type="number" class="input w-full" name="prefix" min="1" max="32" value="{{ values.prefix or '' }}" placeholder="24"></label>
+          <label class="field mb-0"><span class="field-label">Gateway</span>
+            <input type="text" class="input w-full font-mono" name="gateway" value="{{ values.gateway or '' }}"></label>
+          <label class="field mb-0"><span class="field-label">VLAN-Tag</span>
+            <input type="number" class="input w-full" name="vlan" min="1" max="4094" value="{{ values.vlan or '' }}" placeholder="keiner"></label>
+          <label class="field mb-0"><span class="field-label">Bridge</span>
+            <select class="select w-full" name="bridge" id="lxc-bridge"><option value="vmbr0">vmbr0</option></select></label>
+        </div>
+        <p class="hint mt-0">Präfix, Gateway und VLAN kommen aus der IP-Kategorie der Adresse. DNS-Server übernimmt der Container vom Proxmox-Host.</p>
+      </div>
+    </section>
+
+    {# --- 5. Zugang und danach --- #}
+    <section class="panel">
+      <div class="panel-header"><span class="flex items-center gap-3"><span class="lxc-step">5</span>Zugang und Einrichtung</span></div>
+      <div class="grid gap-5 p-5 lg:grid-cols-2">
+        <div class="flex flex-col gap-4">
+          <label class="field mb-0"><span class="field-label">root-Zugang (Ansible-Zugangsdaten)</span>
+            <select class="select w-full" name="credential_id" id="lxc-credential" required>
+              <option value="">— wählen —</option>
+              {% for c in root_credentials %}
+              <option value="{{ c.id }}" data-kind="{{ c.kind }}" {{ 'selected' if (values.credential_id | string) == (c.id | string) or (not values.credential_id and default_credential == c.id) }}>{{ c.label }} · {{ 'SSH-Schlüssel' if c.kind == 'ssh_key' else 'Passwort' }}</option>
+              {% endfor %}
+            </select>
+            <span class="hint">{% if not root_credentials %}<span class="text-warning">Keine Zugangsdaten für root —</span> unter <a class="link" href="{{ u('/ansible/credentials') }}">Ansible → Zugangsdaten</a> anlegen. {% endif %}Ein SSH-Schlüssel wird für root hinterlegt, ein Passwort als root-Passwort gesetzt — dieselben Daten nutzen danach Ansible, Updates und Datei-Backup.</span></label>
+          <label class="field mb-0 hidden" data-node-credential><span class="field-label">Zugangsdaten für den Proxmox-Knoten</span>
+            <select class="select w-full" name="node_credential_id">
+              <option value="">— wählen —</option>
+              {% for c in credentials %}<option value="{{ c.id }}" {{ 'selected' if (values.node_credential_id | string) == (c.id | string) or (not values.node_credential_id and default_credential == c.id) }}>{{ c.label }} ({{ c.username }})</option>{% endfor %}
+            </select>
+            <span class="hint">Debian lässt root anfangs nur per Schlüssel herein — mit Passwort schaltet der Hub das über <code>pct exec</code> auf dem Knoten frei.</span></label>
+          <label class="toggle-row mb-0"><input type="checkbox" class="toggle toggle-sm toggle-primary" name="onboot" {{ 'checked' if fresh or values.onboot == 'on' }}>
+            <span>mit dem Proxmox-Host starten</span></label>
+        </div>
+        <div class="flex flex-col gap-3" data-after>
+          <label class="toggle-row mb-0"><input type="checkbox" class="toggle toggle-sm toggle-primary" name="after_entry" {{ 'checked' if fresh or values.after_entry == 'on' }}>
+            <span>{{ icon('server', 'size-4 inline') }} starten und als Maschine im Hub anlegen <span class="text-base-content/50">— Vormerkung wird eingelöst</span></span></label>
+          <label class="toggle-row mb-0"><input type="checkbox" class="toggle toggle-sm toggle-primary" name="after_ssh" {{ 'checked' if fresh or values.after_ssh == 'on' }}>
+            <span>{{ icon('terminal', 'size-4 inline') }} SSH-Zugang prüfen und Python für Ansible</span></label>
+          <label class="toggle-row mb-0"><input type="checkbox" class="toggle toggle-sm toggle-primary" name="after_docker" {{ 'checked' if values.after_docker == 'on' or (fresh and dockhand_connections) }}>
+            <span>{{ icon('container', 'size-4 inline') }} Docker installieren und mit Dockhand verbinden</span></label>
+          <select class="select select-sm ml-12 w-auto" name="dockhand_connection_id" data-for="after_docker">
+            {% for c in dockhand_connections %}<option value="{{ c.id }}" {{ 'selected' if (values.dockhand_connection_id | string) == (c.id | string) }}>Dockhand: {{ c.label }}</option>{% else %}<option value="">keine Dockhand-Verbindung eingerichtet</option>{% endfor %}
+          </select>
+          <label class="toggle-row mb-0"><input type="checkbox" class="toggle toggle-sm toggle-primary" name="after_kuma" {{ 'checked' if values.after_kuma == 'on' or (fresh and kuma_connections) }}>
+            <span>{{ icon('heart-pulse', 'size-4 inline') }} Ping-Monitor in Uptime Kuma</span></label>
+          <select class="select select-sm ml-12 w-auto" name="kuma_connection_id" data-for="after_kuma">
+            {% for c in kuma_connections %}<option value="{{ c.id }}" {{ 'selected' if (values.kuma_connection_id | string) == (c.id | string) }}>Uptime Kuma: {{ c.label }}</option>{% else %}<option value="">keine Uptime-Kuma-Verbindung eingerichtet</option>{% endfor %}
+          </select>
+          <details class="mt-1 text-sm">
+            <summary class="cursor-pointer text-base-content/60">Erweitert</summary>
+            <label class="toggle-row mb-0 mt-2"><input type="checkbox" class="toggle toggle-sm" name="keyctl" {{ 'checked' if values.keyctl == 'on' }}>
+              <span>Feature „keyctl“ <span class="text-base-content/50">— nur für ältere Docker-Setups; Proxmox erlaubt es meist nur root@pam</span></span></label>
+          </details>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  {# --- Zusammenfassung --- #}
+  <aside class="flex flex-col gap-4 xl:sticky xl:top-20">
+    <div class="panel overflow-hidden border-t-4 border-t-primary">
+      <div class="panel-header"><span class="flex items-center gap-2">{{ icon('box', 'size-4 text-primary') }}Zusammenfassung</span></div>
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 p-5 text-sm" data-summary>
+        <dt class="text-base-content/55">Knoten</dt><dd class="truncate" data-sum="target">—</dd>
+        <dt class="text-base-content/55">Name</dt><dd class="truncate font-mono" data-sum="hostname">—</dd>
+        <dt class="text-base-content/55">Template</dt><dd class="truncate" data-sum="template">—</dd>
+        <dt class="text-base-content/55">Ressourcen</dt><dd data-sum="resources">—</dd>
+        <dt class="text-base-content/55">Adresse</dt><dd class="font-mono" data-sum="ip">—</dd>
+        <dt class="text-base-content/55">Danach</dt><dd data-sum="after">—</dd>
+      </dl>
+      <div class="border-t border-base-300 p-5">
+        <button type="submit" class="btn btn-primary w-full" {{ 'disabled' if not any_nodes }}>{{ icon('box') }}Container anlegen</button>
+        <p class="hint mb-0">Läuft im Hintergrund, Schritt für Schritt mit Protokoll. Ein fehlgeschlagener Schritt hält an — der Container bleibt bestehen.</p>
+      </div>
+    </div>
+    {% if jobs %}
+    <div class="panel">
+      <div class="panel-header">Zuletzt angelegt</div>
+      <ul class="divide-y divide-base-300 text-sm">
+        {% for j in jobs %}
+        <li><a href="{{ u('/lxc/jobs/' ~ j.id) }}" class="flex items-center justify-between gap-2 px-5 py-2.5 hover:bg-base-200">
+          <span class="min-w-0"><span class="block truncate font-medium">{{ j.label }}</span>
+            <span class="block text-xs text-base-content/55">{{ j.created_at | dt }}{% if j.vmid %} · LXC {{ j.vmid }}{% endif %}{% if j.node %} · {{ j.node }}{% endif %}</span></span>
+          {{ ui.run_status_badge(j.status) if j.status not in ('queued', 'running') else ui.dot_badge('läuft', 'info') }}
+        </a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </aside>
+</form>
+<script src="{{ asset('lxc_new.js') }}"></script>
+{% endif %}
+{% endblock %}

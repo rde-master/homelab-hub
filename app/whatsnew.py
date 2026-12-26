@@ -21,6 +21,18 @@ POPUP_RELEASES = 3
 
 # Punkt: (Symbol, Titel, Text, Pfad im Hub oder None)
 RELEASES: list[dict] = [
+    {"version": "0.55.0", "date": "2026-12-26", "title": "Container-Assistent", "items": [
+        ("box", "Neue LXC-Container aus dem Hub",
+         "Betrieb → Container anlegen: Knoten, Template, Ressourcen, Netzwerk und Zugang in einem Formular — "
+         "der Container wird angelegt, gestartet und als Maschine eingetragen, auf Wunsch mit SSH, Docker, "
+         "Dockhand und Uptime-Kuma-Monitor. Jeder Schritt ist im Auftrag mit Protokoll zu sehen.", "/lxc/new"),
+        ("bookmark-check", "Vorgemerkte IPs zur Auswahl",
+         "Die für Neues vorgemerkten Adressen stehen im Assistenten ganz oben, Präfix, Gateway und VLAN kommen "
+         "aus der Kategorie. In der Liste der Vormerkungen führt „als Container“ direkt hinein.", "/ipam#vorgemerkt"),
+        ("sliders-horizontal", "Eigene Profile",
+         "Kerne, RAM, Swap und Festplatte als Profile speichern und im Assistenten mit einem Klick übernehmen.",
+         "/lxc/profiles"),
+    ]},
     {"version": "0.54.0", "date": "2026-12-26", "title": "IP-Adressen für Neues vormerken", "items": [
         ("bookmark-plus", "Adressen vormerken",
          "Unter IP-Adressen lassen sich Adressen für eine neue Maschine, einen Dienst oder ein Gerät freihalten — "

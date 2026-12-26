@@ -280,6 +280,36 @@ CREATE TABLE IF NOT EXISTS ip_reservations (
     updated_at TEXT NOT NULL
 );
 
+-- Container-Assistent (app/provision.py): Ressourcen-Profile für neue LXC-Container
+-- und je Anlage ein Auftrag mit Schritten (JSON) und Protokoll.
+CREATE TABLE IF NOT EXISTS lxc_profiles (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    cores INTEGER NOT NULL,
+    memory INTEGER NOT NULL,
+    swap INTEGER NOT NULL DEFAULT 512,
+    disk INTEGER NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS provision_jobs (
+    id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    status TEXT NOT NULL,
+    source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+    node TEXT,
+    vmid INTEGER,
+    entry_id INTEGER REFERENCES entries(id) ON DELETE SET NULL,
+    params TEXT,
+    steps TEXT,
+    output TEXT NOT NULL DEFAULT '',
+    actor TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS entry_exclusions (
     entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
     target_id INTEGER NOT NULL REFERENCES targets(id) ON DELETE CASCADE,
@@ -590,10 +620,21 @@ def check_db_dir() -> None:
             "bei NFS root_squash prüfen, Ordner dem Benutzer 1000 geben.") from exc
 
 
+DEFAULT_LXC_PROFILES = [("Klein", 1, 512, 512, 8, "Einzelner Dienst, z.B. Pi-hole"),
+                        ("Mittel", 2, 2048, 512, 16, "Docker mit ein paar Containern"),
+                        ("Groß", 4, 4096, 1024, 32, "Mehrere Dienste oder Datenbanken")]
+
+
 def init_db() -> None:
     with connect() as conn:
+        fresh_profiles = not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lxc_profiles'").fetchone()
         conn.executescript(SCHEMA)
         _migrate(conn)
+        if fresh_profiles:   # Startwerte einmalig — danach gehören die Profile dem Benutzer
+            ts = now()
+            conn.executemany("INSERT INTO lxc_profiles (name, cores, memory, swap, disk, note, created_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [(*p, ts, ts) for p in DEFAULT_LXC_PROFILES])
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -1074,7 +1115,7 @@ def delete_uptimekuma_connection(connection_id: int) -> None:
 # --- ansible_* (Playbooks aus GitLab, Zugangsdaten, Zeitpläne, Läufe) ----
 
 # Tabellen ohne `updated_at` (Läufe/Aufträge: haben stattdessen `finished_at`).
-_NO_UPDATED_AT = {"ansible_runs", "pihole_jobs", "backup_runs"}
+_NO_UPDATED_AT = {"ansible_runs", "pihole_jobs", "backup_runs", "provision_jobs"}
 
 
 def _insert(table: str, fields: dict) -> int:
@@ -1299,6 +1340,60 @@ def active_pihole_job(kind: str, target_id: Optional[int] = None) -> Optional[di
             sql += " AND (target_id = ? OR target_id IS NULL)"
             params.append(target_id)
         return _row(conn.execute(sql + " ORDER BY id DESC LIMIT 1", params).fetchone())
+
+
+# --- Container-Assistent ---------------------------------------------------
+
+def list_lxc_profiles() -> list[dict]:
+    with connect() as conn:
+        return _rows(conn.execute("SELECT * FROM lxc_profiles ORDER BY cores, memory, disk, name COLLATE NOCASE"))
+
+
+def get_lxc_profile(profile_id: int) -> Optional[dict]:
+    return _get("lxc_profiles", profile_id)
+
+
+def create_lxc_profile(**fields: Any) -> int:
+    return _insert("lxc_profiles", fields)
+
+
+def update_lxc_profile(profile_id: int, **fields: Any) -> None:
+    _update("lxc_profiles", profile_id, fields)
+
+
+def delete_lxc_profile(profile_id: int) -> None:
+    _delete("lxc_profiles", profile_id)
+
+
+def create_provision_job(**fields: Any) -> int:
+    return _insert("provision_jobs", fields)
+
+
+def get_provision_job(job_id: int) -> Optional[dict]:
+    return _get("provision_jobs", job_id)
+
+
+def update_provision_job(job_id: int, **fields: Any) -> None:
+    _update("provision_jobs", job_id, fields)
+
+
+def append_provision_output(job_id: int, text: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE provision_jobs SET output = output || ? WHERE id = ?", (text, job_id))
+
+
+def list_provision_jobs(limit: int = 20) -> list[dict]:
+    with connect() as conn:
+        return _rows(conn.execute("SELECT id, label, status, source_id, node, vmid, entry_id, params, steps, actor, "
+                                  "created_at, finished_at FROM provision_jobs ORDER BY id DESC LIMIT ?", (limit,)))
+
+
+def fail_orphaned_provision_jobs() -> int:
+    with connect() as conn:
+        return conn.execute(
+            "UPDATE provision_jobs SET status = 'failed', finished_at = ?, "
+            "output = output || '\n[Homelab Hub wurde neu gestartet — abgebrochen]\n' WHERE status IN ('running', 'queued')",
+            (now(),)).rowcount
 
 
 def fail_orphaned_pihole_jobs() -> int:

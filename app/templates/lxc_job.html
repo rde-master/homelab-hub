@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Container {{ job.label }} — Homelab Hub{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+{% set done = steps | selectattr('status', 'equalto', 'success') | list | length %}
+{% call ui.header('Container „' ~ job.label ~ '“', sub='Auftrag #' ~ job.id ~ ' · ' ~ (job.actor or '—')) %}
+  {% if entry %}<a href="{{ u('/entries/' ~ entry.id) }}" class="btn btn-sm">{{ icon('server') }}Maschine öffnen</a>{% endif %}
+  <a href="{{ u('/lxc/new') }}" class="btn btn-ghost btn-sm">{{ icon('plus') }}Weiteren anlegen</a>
+{% endcall %}
+
+<div class="mb-5 flex flex-wrap items-center gap-3 text-sm">
+  {% if running %}<span class="badge badge-info badge-soft gap-1.5"><span class="loading loading-spinner loading-xs"></span>{{ 'wartet' if job.status == 'queued' else 'läuft' }}</span>
+  {% else %}{{ ui.dot_badge(step_labels.get(job.status, job.status), step_variant.get(job.status, 'neutral')) }}{% endif %}
+  <span class="text-base-content/60">{{ done }} von {{ steps | length }} Schritten · gestartet {{ job.created_at | dt }}{% if job.finished_at %} · beendet {{ job.finished_at | dt }}{% endif %}</span>
+</div>
+
+<div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-job-facts>
+  <div class="panel p-4"><div class="text-xs text-base-content/55">Proxmox</div>
+    <div class="font-semibold">{{ params.node }}{% if job.vmid %} · LXC {{ job.vmid }}{% endif %}</div>
+    <div class="truncate text-xs text-base-content/55">{{ params.source }}</div></div>
+  <div class="panel p-4"><div class="text-xs text-base-content/55">Adresse</div>
+    <div class="font-mono font-semibold">{{ params.ip }}{% if params.prefix %}/{{ params.prefix }}{% endif %}</div>
+    <div class="text-xs text-base-content/55">{{ params.bridge }}{% if params.vlan %} · VLAN {{ params.vlan }}{% endif %}{% if params.gateway %} · GW {{ params.gateway }}{% endif %}</div></div>
+  <div class="panel p-4"><div class="text-xs text-base-content/55">Ressourcen</div>
+    <div class="font-semibold">{{ params.cores }} Kern(e) · {{ params.memory }} MB · {{ params.disk }} GB</div>
+    <div class="truncate text-xs text-base-content/55">{{ params.storage }} · {{ params.template.split('/')[-1] if params.template else '' }}</div></div>
+  <div class="panel p-4"><div class="text-xs text-base-content/55">Eintrag</div>
+    <div class="truncate font-mono font-semibold">{{ params.name }}</div>
+    <div class="text-xs text-base-content/55">{{ 'angelegt' if entry else ('wird angelegt' if params.after and params.after.entry else 'kein Eintrag') }}</div></div>
+</div>
+
+<ol class="panel mb-6 divide-y divide-base-300" data-provision-steps>
+  {% for s in steps %}
+  {% set variant = step_variant[s.status] %}
+  <li class="flex gap-4 px-5 py-4" data-step="{{ s.id }}">
+    <span class="grid size-9 shrink-0 place-items-center rounded-full
+                 {{ {'success': 'bg-success/15 text-success', 'error': 'bg-error/15 text-error', 'info': 'bg-info/15 text-info'}.get(variant, 'bg-base-200 text-base-content/50') }}">
+      {% if s.status == 'running' %}<span class="loading loading-spinner loading-sm"></span>
+      {% elif s.status == 'success' %}{{ icon('check', 'size-4') }}
+      {% elif s.status == 'failed' %}{{ icon('x', 'size-4') }}
+      {% else %}{{ icon(step_icons.get(s.id, 'list-checks'), 'size-4') }}{% endif %}
+    </span>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="font-semibold">{{ s.label }}</span>
+        {{ ui.dot_badge(step_labels[s.status], variant) }}
+      </div>
+      {% if s.message %}<p class="mt-1 text-sm {{ 'text-error' if s.status == 'failed' else 'text-base-content/70' }}">{{ s.message }}</p>{% endif %}
+      {% if s.run_id %}<a class="link mt-1 inline-block text-xs" href="{{ u('/ansible/runs/' ~ s.run_id) }}">Ansible-Lauf #{{ s.run_id }}</a>{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+
+<div class="panel">
+  <div class="panel-header">Protokoll</div>
+  <pre class="max-h-[70vh] overflow-auto whitespace-pre-wrap break-all p-5 font-mono text-xs leading-relaxed">{{ job.output or ('Wartet auf den Start …' if running else '—') }}</pre>
+</div>
+{% endblock %}

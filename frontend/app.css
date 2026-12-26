@@ -1938,3 +1938,10 @@ a.topo-name:hover { color: var(--kind); }
     color-mix(in oklab, var(--color-secondary) 85%, transparent) 0 3px,
     color-mix(in oklab, var(--color-secondary) 45%, transparent) 3px 6px);
 }
+
+/* Container-Assistent: Nummer je Abschnitt */
+.lxc-step {
+  display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; flex-shrink: 0;
+  border-radius: 9999px; font-size: 0.75rem; font-weight: 600;
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent); color: var(--color-primary);
+}

@@ -825,8 +825,8 @@ Läuft eine Maschine als LXC-Container oder VM in Proxmox, zeigt ihr Reiter
 **Proxmox** den Gast (Zustand, Laufzeit, Snapshots) und steuert ihn:
 **Starten**, **Herunterfahren**, **Neu starten**, **Hart stoppen** und
 **Snapshot anlegen**. Angeboten wird, was zum Zustand passt; jede Aktion
-fragt nach. Das ist die einzige Stelle, an der der Hub in Proxmox schreibt
-— nie von selbst, nur auf Klick. Proxmox-Hosts selbst lassen sich von hier
+fragt nach. Neben dem Container-Assistenten (unten) ist das die einzige
+Stelle, an der der Hub in Proxmox schreibt — nie von selbst, nur auf Klick. Proxmox-Hosts selbst lassen sich von hier
 nicht steuern; Snapshots zurückspielen oder löschen bleibt der Oberfläche
 von Proxmox überlassen.
 
@@ -844,6 +844,54 @@ von Proxmox überlassen.
   Haken „vorher Snapshot“ einen Snapshot an, bevor die Paket-Updates
   starten. Scheitert er oder wird er nicht rechtzeitig fertig, startet das
   Update nicht.
+
+### Container anlegen — neuer LXC-Container in einem Durchgang
+
+**Betrieb → Container anlegen** (`/lxc/new`) legt einen LXC-Container auf
+Proxmox an und richtet ihn gleich ein. Der Assistent fragt in fünf
+Abschnitten, rechts steht laufend die Zusammenfassung:
+
+1. **Ziel** — Proxmox-Quelle und Knoten; die VM-ID ist leer die nächste
+   freie. Fehlen dem Token Rechte, nennt der Assistent die Befehle.
+2. **System** — Hostname (daraus der Name des Eintrags, mit Präfix und
+   Zone wie im Eintragsformular) und ein Template. Angeboten werden nur
+   Templates, die auf einem Storage des Knotens schon liegen (in Proxmox
+   unter Storage → CT-Templates laden).
+3. **Ressourcen** — ein Profil wählen und bei Bedarf anpassen, dazu der
+   Storage für die Festplatte. Profile (Kerne, RAM, Swap, Disk, Notiz) sind
+   frei anlegbar unter **Container anlegen → Profile** (`/lxc/profiles`);
+   „Klein“, „Mittel“ und „Groß“ sind vorbereitet.
+4. **Netzwerk** — zuerst die **vorgemerkten Adressen** der IP-Verwaltung,
+   darunter je Kategorie die ersten freien, eine eigene Adresse oder DHCP.
+   Präfix, Gateway und VLAN kommen aus der Kategorie der Adresse. Eine
+   vorgemerkte Adresse ist mit dem Eintrag eingelöst; in der Liste der
+   Vormerkungen führt **als Container** direkt mit Adresse und Namen in den
+   Assistenten.
+5. **Zugang und Einrichtung** — root-Zugang aus den Ansible-Zugangsdaten
+   (Benutzer `root`): ein SSH-Schlüssel wird im Container hinterlegt, ein
+   Passwort als root-Passwort gesetzt. Danach wahlweise:
+   - **starten und als Maschine anlegen** (mit dem Gast verknüpft; DNS
+     folgt mit dem nächsten Abgleich),
+   - **SSH prüfen und Python installieren** (für Ansible; mit Passwort
+     schaltet der Hub vorher root-SSH über `pct exec` auf dem Knoten frei —
+     dafür Zugangsdaten des Knotens wählen),
+   - **Docker installieren und mit Dockhand verbinden** (setzt „nesting“
+     im Container, Hawser im Standard-Modus),
+   - **Ping-Monitor in Uptime Kuma**.
+
+Der Container ist unprivilegiert und trägt das Tag `homelab-hub`. Der
+Auftrag läuft im Hintergrund; seine Seite zeigt jeden Schritt mit Zustand,
+Meldung, Ansible-Lauf und Protokoll. Schlägt ein Schritt fehl, bleiben die
+übrigen aus — der Container wird **nie** automatisch gelöscht; der
+Handlungsbedarf meldet den Abbruch.
+
+- **Rechte:** zusätzlich zu den Leserechten `VM.Allocate`, `VM.Config.*`
+  und `VM.PowerMgmt` auf `/vms`, `Datastore.AllocateSpace` auf dem Storage
+  und ab Proxmox VE 8 `PVESDNUser` auf `/sdn/zones` für die Bridge. Der
+  Assistent prüft das beim Wählen des Knotens und zeigt die `pveum`-Befehle
+  (Rollen `HubGuestCreate` und `HubStorageUse`).
+- **DHCP** geht nur ohne die Schritte danach — der Hub kennt die Adresse
+  sonst nicht.
 
 ### Wake-on-LAN — Maschinen aufwecken
 

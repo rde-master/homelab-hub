@@ -53,6 +53,11 @@
 {{ u('/entries/new') }}?{{ {'type': types.get(r.planned_type or 'host')[2], 'address': ip or r.address, 'name': r.label | lower | replace(' ', '-'), 'note': r.note or r.label} | urlencode }}
 {%- endmacro %}
 
+{# Vormerkung direkt als LXC-Container anlegen (Container-Assistent, nur für Maschinen) #}
+{% macro lxc_url(r, ip=None) -%}
+{{ u('/lxc/new') }}?{{ {'ip': ip or r.address, 'name': r.label | lower | replace(' ', '-'), 'planned': r.id} | urlencode }}
+{%- endmacro %}
+
 {% macro proxmox_cell(a) -%}
 <td class="text-xs">
   {% for h in a.hosts or [] %}
@@ -137,6 +142,7 @@
   {% else %}
   {% for r in a.planned or [] if not r.address_end and a.status == 'planned' %}
   <a href="{{ new_entry_url(r, planned_types) }}" class="btn btn-ghost btn-xs text-secondary" title="Eintrag mit dieser Adresse anlegen — die Vormerkung wird dabei eingelöst">{{ icon('plus', 'size-3.5') }}Eintrag anlegen</a>
+  {% if (r.planned_type or 'host') == 'host' %}<a href="{{ lxc_url(r) }}" class="btn btn-ghost btn-xs text-secondary" title="Neuen LXC-Container auf Proxmox mit dieser Adresse anlegen">{{ icon('box', 'size-3.5') }}als Container</a>{% endif %}
   {% endfor %}
   {% for r in (a.reservations or []) + (a.planned or []) if not r.address_end %}
   <form method="post" action="{{ u('/ipam/reservations/' ~ r.id ~ '/delete') }}" onsubmit="return confirm('{{ 'Vormerkung' if r.kind == 'planned' else 'Reservierung' }} „{{ r.label }}“ aufheben?')">
